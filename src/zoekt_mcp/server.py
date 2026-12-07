@@ -23,8 +23,9 @@ from .config import ZoektConfig
 SERVER_NAME = "zoekt-mcp"
 SERVER_INSTRUCTIONS = (
     "Run indexed code search over the user's codebase using Sourcegraph "
-    "Zoekt. Supports a rich query language: `repo:`, `file:`, `lang:`, "
-    "`sym:`, `case:yes`, boolean AND (space) / OR, and `/regex/` patterns. "
+    "Zoekt. Supports a rich query language: `repo:`, `file:`, `branch:`, `lang:`, "
+    "`sym:`, `type:repo`/`type:filename`, `case:yes`, `-` negation, boolean AND (space) / OR, "
+    "and `/regex/` patterns, plus optional BM25 relevance scoring (`bm25_scoring=True`). "
     "Use `list_repos` first if you don't know what's indexed, then "
     "`search_code` to find matches, and `get_file` to pull full file "
     "contents when you need more context than the search snippet."
@@ -65,6 +66,7 @@ def _register_tools(mcp: FastMCP, client: ZoektClient) -> None:
         query: str,
         max_results: int = DEFAULT_MAX_RESULTS,
         context_lines: int = DEFAULT_CONTEXT_LINES,
+        bm25_scoring: bool = False,
     ) -> dict[str, Any]:
         """Run a Zoekt query against the indexed corpus.
 
@@ -72,11 +74,17 @@ def _register_tools(mcp: FastMCP, client: ZoektClient) -> None:
 
         - ``repo:NAME`` restrict to repos whose name matches NAME (regex)
         - ``file:PATH`` restrict to files whose path matches PATH (regex)
+        - ``branch:NAME`` restrict to an indexed branch (e.g. ``branch:main``)
         - ``lang:LANGUAGE`` restrict to a language (``python``, ``go``, ...)
         - ``sym:IDENT`` match symbol definitions (functions, classes, ...)
-        - ``case:yes`` case-sensitive content match
+        - ``type:repo`` / ``type:filename`` / ``type:filematch`` shape result granularity
+        - ``case:yes`` case-sensitive content match (note: ``-case:`` and ``-type:`` are invalid)
+        - ``-ATOM`` exclude matches for ATOM (e.g. ``-file:_test\\.py``)
         - ``/regex/`` regex content match (literal match by default)
         - whitespace is AND; use ``or`` for boolean OR
+
+        Set ``bm25_scoring=True`` to rank results using Zoekt's multi-term BM25
+        text-relevance scoring instead of default document-rank scoring.
 
         Examples:
 
@@ -94,6 +102,7 @@ def _register_tools(mcp: FastMCP, client: ZoektClient) -> None:
             query,
             num_context_lines=capped_ctx,
             max_doc_display_count=capped_max,
+            use_bm25_scoring=bm25_scoring,
         )
         return _shape_search_result(query, raw)
 
@@ -144,18 +153,21 @@ def _shape_search_result(query: str, raw: dict[str, Any]) -> dict[str, Any]:
 
     files: list[dict[str, Any]] = []
     for f in files_raw:
-        files.append(
-            {
-                "repo": f.get("Repository", ""),
-                "file": f.get("FileName", ""),
-                "language": f.get("Language", ""),
-                "branches": f.get("Branches") or [],
-                "score": f.get("Score"),
-                "matches": _shape_file_matches(f),
-            }
-        )
+        file_entry: dict[str, Any] = {
+            "repo": f.get("Repository", ""),
+            "file": f.get("FileName", ""),
+            "language": f.get("Language", ""),
+            "branches": f.get("Branches") or [],
+            "score": f.get("Score"),
+            "matches": _shape_file_matches(f),
+        }
+        if f.get("Version"):
+            file_entry["version"] = f["Version"]
+        if f.get("SubRepositoryName"):
+            file_entry["sub_repo"] = f["SubRepositoryName"]
+        files.append(file_entry)
 
-    return {
+    shaped: dict[str, Any] = {
         "query": query,
         "file_count": raw.get("FileCount"),
         "match_count": raw.get("MatchCount"),
@@ -163,6 +175,11 @@ def _shape_search_result(query: str, raw: dict[str, Any]) -> dict[str, Any]:
         "duration_ns": raw.get("Duration"),
         "files": files,
     }
+    if raw.get("FilesSkipped"):
+        shaped["files_skipped"] = raw["FilesSkipped"]
+    if raw.get("ShardsSkipped"):
+        shaped["shards_skipped"] = raw["ShardsSkipped"]
+    return shaped
 
 
 def _shape_file_matches(file_entry: dict[str, Any]) -> list[dict[str, Any]]:
@@ -183,7 +200,7 @@ def _shape_chunk_match(cm: dict[str, Any]) -> dict[str, Any]:
     content_start = cm.get("ContentStart") or {}
     ranges_raw = cm.get("Ranges") or []
     symbols_raw = cm.get("SymbolInfo") or []
-    return {
+    out: dict[str, Any] = {
         "line": cm.get("BestLineMatch") or content_start.get("LineNumber"),
         "start_line": content_start.get("LineNumber"),
         "text": content,
@@ -207,6 +224,9 @@ def _shape_chunk_match(cm: dict[str, Any]) -> dict[str, Any]:
         ]
         or None,
     }
+    if cm.get("FileName"):
+        out["file_name_match"] = True
+    return out
 
 
 def _shape_line_match(m: dict[str, Any]) -> dict[str, Any]:

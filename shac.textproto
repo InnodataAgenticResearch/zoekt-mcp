@@ -1,5 +1,5 @@
 # shac configuration. Checks live in shac.star and checks/*.star.
-min_shac_version: "0.1.46"
+min_shac_version: "0.1.64"
 allow_network: false
 ignore: "/flake.lock"
 passthrough_env: [

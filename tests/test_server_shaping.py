@@ -289,3 +289,65 @@ async def test_build_server_and_tool_execution(tmp_path: Path) -> None:
     # Also verify default client construction path in build_server
     mcp_default = build_server(cfg)
     await mcp_default.__dict__["_zoekt_client"].aclose()
+
+
+@respx.mock
+async def test_upstream_zoekt_shaping_skipped_stats_subrepos_and_bm25_tool(
+    tmp_path: Path,
+) -> None:
+    raw = {
+        "FileCount": 1,
+        "MatchCount": 1,
+        "Duration": 4200,
+        "FilesSkipped": 12,
+        "ShardsSkipped": 2,
+        "Files": [
+            {
+                "FileName": "sub/lib.py",
+                "Repository": "super-repo",
+                "SubRepositoryName": "sub-repo",
+                "Version": "deadbeef1234",
+                "Language": "Python",
+                "Branches": ["main"],
+                "Score": 12.5,
+                "ChunkMatches": [
+                    {
+                        "Content": _b64("sub/lib.py"),
+                        "ContentStart": {"ByteOffset": 0, "LineNumber": 0, "Column": 1},
+                        "FileName": True,
+                        "BestLineMatch": 0,
+                        "Ranges": [],
+                    }
+                ],
+            }
+        ],
+    }
+    shaped = _shape_search_result("file:lib.py", raw)
+    assert shaped["files_skipped"] == 12
+    assert shaped["shards_skipped"] == 2
+    f = shaped["files"][0]
+    assert f["version"] == "deadbeef1234"
+    assert f["sub_repo"] == "sub-repo"
+    assert f["matches"][0]["file_name_match"] is True
+
+    search_route = respx.post(f"{DEFAULT_BACKEND_URL}/api/search").mock(
+        return_value=httpx.Response(
+            200,
+            json={"Result": {"FileCount": 0, "MatchCount": 0, "Duration": 50, "Files": []}},
+        )
+    )
+    cfg = ZoektConfig(
+        backend_url=DEFAULT_BACKEND_URL,
+        timeout=5.0,
+        auth_file=tmp_path / "auth.json",
+    )
+    async with ZoektClient(DEFAULT_BACKEND_URL) as custom_client:
+        mcp = build_server(cfg, client=custom_client)
+        tools: dict[str, Any] = {t.name: t for t in mcp._tool_manager.list_tools()}
+        await tools["search_code"].fn(
+            query="rank or score",
+            max_results=20,
+            context_lines=2,
+            bm25_scoring=True,
+        )
+    assert b'"UseBM25Scoring":true' in search_route.calls.last.request.content

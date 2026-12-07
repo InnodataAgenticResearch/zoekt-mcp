@@ -1,6 +1,6 @@
 # zoekt-mcp
 
-[![CI](https://github.com/dannyzen-innodata/zoekt-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/dannyzen-innodata/zoekt-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/InnodataAgenticResearch/zoekt-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/InnodataAgenticResearch/zoekt-mcp/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/zoekt-mcp.svg)](https://pypi.org/project/zoekt-mcp/)
 [![ghcr.io](https://img.shields.io/badge/ghcr.io-zoekt--mcp-blue)](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-listed-blue)](https://registry.modelcontextprotocol.io/v0.1/servers?search=zoekt-mcp)
@@ -19,14 +19,14 @@ over your repositories regardless of the language you're working in.
   [ghcr.io](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp),
   and listed in the
   [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=zoekt-mcp);
-  this hardened fork (`v0.4.1`) can be run directly via `uvx --from git+https://github.com/dannyzen-innodata/zoekt-mcp zoekt-mcp` or `nix profile install github:dannyzen-innodata/zoekt-mcp#zoekt-mcp`.
+  this hardened fork (`v0.4.2`) can be run directly via `uvx --from git+https://github.com/InnodataAgenticResearch/zoekt-mcp zoekt-mcp` or `nix profile install github:InnodataAgenticResearch/zoekt-mcp#zoekt-mcp`.
 - **Backend:** a `zoekt-webserver` you run yourself via the Docker
   Compose file attached to every
   [GitHub release](https://github.com/radiovisual/zoekt-mcp/releases/latest) —
   or point the MCP server at any existing zoekt-webserver or
   Microsoft 365-authenticated Zoekt web gateway (`https://code.innodata.studio`).
 - **Tools exposed:** `search_code`, `list_repos` (automatically enriched with GitHub `owners`, `pushed_at`, `pr_open`, and `pr_total` when `/api/repo-metadata` is available), and `get_file`.
-- **Microsoft 365 Web Gateway Auth (`v0.4.1`):** Built-in `zoekt-mcp login`,
+- **Microsoft 365 Web Gateway Auth (`v0.4.2`):** Built-in `zoekt-mcp login`,
   `zoekt-mcp status`, and `zoekt-mcp logout` subcommands for authenticating
   against an M365 FOCI-gated Zoekt web gateway before running MCP tools.
 - **Documentation & Quality Gates:** Full Docusaurus 3 site in [`docs/`](docs/content/intro.md)
@@ -62,7 +62,7 @@ over your repositories regardless of the language you're working in.
    ```bash
    claude mcp add zoekt \
      --env ZOEKT_URL=https://code.innodata.studio \
-     -- uvx --from git+https://github.com/dannyzen-innodata/zoekt-mcp zoekt-mcp
+     -- uvx --from git+https://github.com/InnodataAgenticResearch/zoekt-mcp zoekt-mcp
    ```
 
 3. **Run Quality Gates & E2E Tests:**
@@ -452,7 +452,7 @@ specific reason not to.
 
 | Tool | Parameters | Returns |
 |------|------------|---------|
-| `search_code` | `query: str`, `max_results: int = 50`, `context_lines: int = 3` | `{query, file_count, match_count, duration_ns, files: [{repo, file, language, branches, matches: [{line, text, ranges, symbols}]}]}` |
+| `search_code` | `query: str`, `max_results: int = 50`, `context_lines: int = 3`, `bm25_scoring: bool = False` | `{query, file_count, match_count, duration_ns, files_skipped?, shards_skipped?, files: [{repo, file, language, branches, version?, sub_repo?, matches: [{line, text, ranges, symbols, file_name_match?}]}]}` |
 | `list_repos` | `filter: str = ""` (optional `repo:` atom) | `{count, repos: [{name, url, source, branches, index_time, has_symbols, owners?, pushed_at?, pr_open?, pr_total?}]}` |
 | `get_file` | `repo: str`, `path: str`, `branch: str = "HEAD"` | `{repo, path, branch, content}` |
 
@@ -464,9 +464,12 @@ Zoekt's query DSL ([full reference](https://github.com/sourcegraph/zoekt/blob/ma
 |------|---------|---------|
 | `repo:` | `repo:flask-app` | Restrict to repos whose name matches (regex) |
 | `file:` | `file:app.py` | Restrict to file paths matching |
+| `branch:` | `branch:main` | Restrict to an indexed branch |
 | `lang:` | `lang:python` | Restrict to a language |
 | `sym:` | `sym:list_users` | Match symbol definitions |
+| `type:` | `type:repo` / `type:filename` | Control result granularity |
 | `case:yes` | `case:yes Foo` | Case-sensitive content match |
+| `-` | `-file:_test\.py` | Exclude matches for an atom |
 | `/regex/` | `/users?/` | Regex content match |
 | (whitespace) | `lang:go func main` | Boolean AND |
 | `or` | `def hello or function hello` | Boolean OR |
@@ -633,7 +636,7 @@ server, run the full test suite, or cut a release.
 Clone the repo and run the hermetic Nix quality gate (`just check`), or let `uv` manage a local `.venv`:
 
 ```bash
-git clone https://github.com/dannyzen-innodata/zoekt-mcp
+git clone https://github.com/InnodataAgenticResearch/zoekt-mcp
 cd zoekt-mcp
 just check                       # shac, mypy --strict, 2x random 100%-cov pytest, Docusaurus build
 just docs-serve                  # build & serve Docusaurus docs on http://127.0.0.1:3000

@@ -13,7 +13,7 @@ let
 in
 buildGoModule {
   pname = "shac";
-  version = "0-unstable-2026-10-02";
+  version = "0-unstable-2026-11-30";
   inherit src;
   vendorHash = null;
 
@@ -23,8 +23,10 @@ buildGoModule {
   patches = [ ./patches/shac-apparmor-userns-fallback.patch ];
   subPackages = [ "." ];
   nativeBuildInputs = [
-    patchelf
     makeWrapper
+  ]
+  ++ lib.optionals stdenv.hostPlatform.isLinux [
+    patchelf
   ];
 
   # shac embeds a prebuilt, dynamically linked nsjail for its Linux sandbox. Point it

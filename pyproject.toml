@@ -1,6 +1,6 @@
 [project]
 name = "zoekt-mcp"
-version = "0.4.1"
+version = "0.4.2"
 description = "MCP server that exposes Sourcegraph Zoekt code search to AI agents"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -16,6 +16,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Libraries",
 ]
 dependencies = [
@@ -41,7 +42,7 @@ dev = [
 zoekt-mcp = "zoekt_mcp.__main__:main"
 
 [project.urls]
-Repository = "https://github.com/dannyzen-innodata/zoekt-mcp"
+Repository = "https://github.com/InnodataAgenticResearch/zoekt-mcp"
 Upstream = "https://github.com/radiovisual/zoekt-mcp"
 Issues = "https://github.com/radiovisual/zoekt-mcp/issues"
 

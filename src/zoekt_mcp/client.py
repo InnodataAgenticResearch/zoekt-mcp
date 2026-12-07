@@ -106,7 +106,9 @@ class ZoektClient:
         *,
         num_context_lines: int = 3,
         max_doc_display_count: int = 50,
+        max_match_display_count: int | None = None,
         chunk_matches: bool = True,
+        use_bm25_scoring: bool = False,
         extra_opts: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run a zoekt query. Returns the ``Result`` sub-object.
@@ -119,6 +121,10 @@ class ZoektClient:
             "MaxDocDisplayCount": max_doc_display_count,
             "ChunkMatches": chunk_matches,
         }
+        if max_match_display_count is not None:
+            opts["MaxMatchDisplayCount"] = max_match_display_count
+        if use_bm25_scoring:
+            opts["UseBM25Scoring"] = True
         if extra_opts:
             opts.update(extra_opts)
 
@@ -180,8 +186,17 @@ class ZoektClient:
         Returns the file body as a plain string. Raises
         :class:`ZoektBackendError` on any non-2xx response or when an SSO web
         gateway returns an HTML sign-in page instead of ``text/plain``.
+
+        Upstream ``zoekt-webserver`` (#1260) matches ``b=<branch>`` as an exact
+        indexed branch name. When ``branch`` is empty, ``b`` is omitted; when
+        ``branch`` is ``"HEAD"`` and the shard was indexed under ``main`` or
+        another single branch (returning HTTP 418 ``ambiguous result: []``),
+        we retry once without ``b``.
         """
-        params = {"r": repo, "f": path, "b": branch, "format": "raw"}
+        clean_branch = branch.strip()
+        params: dict[str, str] = {"r": repo, "f": path, "format": "raw"}
+        if clean_branch:
+            params["b"] = clean_branch
         headers = {"Accept": "text/plain, application/json"}
         headers.update(self._auth_headers())
         try:
@@ -190,6 +205,16 @@ class ZoektClient:
                 params=params,
                 headers=headers,
             )
+            if (
+                response.status_code == 418
+                and clean_branch == "HEAD"
+                and "ambiguous result: []" in response.text
+            ):
+                response = await self._http.get(
+                    f"{self.backend_url}/print",
+                    params={"r": repo, "f": path, "format": "raw"},
+                    headers=headers,
+                )
         except httpx.HTTPError as exc:
             raise ZoektBackendError(f"GET /print failed: {exc}") from exc
 
@@ -246,8 +271,10 @@ class ZoektClient:
             )
 
         if response.status_code >= 400:
+            detail = _extract_error_detail(response)
+            suffix = f": {detail}" if detail else ""
             raise ZoektBackendError(
-                f"POST {path} returned {response.status_code}",
+                f"POST {path} returned {response.status_code}{suffix}",
                 status_code=response.status_code,
                 body=_truncate(response.text),
             )
@@ -268,6 +295,18 @@ class ZoektClient:
                 body=_truncate(response.text),
             )
         return parsed
+
+
+def _extract_error_detail(response: httpx.Response) -> str:
+    try:
+        data = response.json()
+    except ValueError:
+        return ""
+    if isinstance(data, dict):
+        err = data.get("Error")
+        if isinstance(err, str):
+            return err.strip()
+    return ""
 
 
 def _truncate(text: str, limit: int = 500) -> str:
