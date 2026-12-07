@@ -2,9 +2,9 @@
   description = "zoekt-mcp: M365-Authenticated Sourcegraph Zoekt MCP Server";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/0954f7ee2f6bb3dc7d4e3d0d8bcb8fd4bde4cfc5";
+    nixpkgs.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
     shac-src = {
-      url = "github:shac-project/shac/63c0571f70f71c533d5ce623fb30a4d8813f24af";
+      url = "github:shac-project/shac/7cd3f482a04f0fa6c4432f00ca495b2cc4fb288e";
       flake = false;
     };
   };
@@ -29,7 +29,7 @@
         pkgs:
         pkgs.python3Packages.buildPythonApplication {
           pname = "zoekt-mcp";
-          version = "0.4.1";
+          version = "0.4.2";
           pyproject = true;
           src = lib.fileset.toSource {
             root = ./.;
@@ -74,7 +74,7 @@
         pkgs:
         pkgs.stdenv.mkDerivation {
           pname = "zoekt-mcp-docs";
-          version = "0.4.1";
+          version = "0.4.2";
           src = lib.fileset.toSource {
             root = ./.;
             fileset = lib.fileset.unions [
@@ -85,7 +85,7 @@
           npmRoot = "docs";
           npmDeps = pkgs.fetchNpmDeps {
             src = ./docs;
-            hash = "sha256-3gbrkEVmjuCoT1Kt4ZtGVBHQujT8xSqBGUplILrsfVs=";
+            hash = "sha256-X2Zm1kVzN+q2LHeY+37tJaPv+XsNUVEz4lVGgovH3x0=";
           };
           nativeBuildInputs = [
             pkgs.nodejs_22

@@ -48,7 +48,7 @@ async def client() -> AsyncIterator[ZoektClient]:
 
 
 def test_version_and_truncate() -> None:
-    assert zoekt_mcp.__version__ == "0.4.1"
+    assert zoekt_mcp.__version__ == "0.4.2"
     assert _truncate("short", limit=10) == "short"
     long_txt = "x" * 25
     assert _truncate(long_txt, limit=10) == "xxxxxxxxxx... [truncated 15 chars]"
@@ -591,3 +591,88 @@ async def test_get_repo_metadata_handles_all_response_shapes(client: ZoektClient
     # 6. Transport error
     respx.get(meta_url).mock(side_effect=httpx.ConnectError("unreachable"))
     assert await client.get_repo_metadata() == {}
+
+
+@respx.mock
+async def test_upstream_zoekt_bm25_error_extraction_and_exact_branch_fallback(
+    client: ZoektClient,
+) -> None:
+    # 1. BM25 scoring + MaxMatchDisplayCount options
+    search_route = respx.post(SEARCH_URL).mock(
+        return_value=httpx.Response(200, json={"Result": {"Files": [], "FileCount": 0}})
+    )
+    await client.search(
+        "auth or token",
+        use_bm25_scoring=True,
+        max_match_display_count=100,
+    )
+    sent_body = json.loads(search_route.calls.last.request.content.decode())
+    assert sent_body["Opts"]["UseBM25Scoring"] is True
+    assert sent_body["Opts"]["MaxMatchDisplayCount"] == 100
+
+    # 2. JSON Error extraction on 400 (bad query/regexp) and 503 (ErrOverloaded)
+    respx.post(SEARCH_URL).mock(
+        return_value=httpx.Response(
+            503,
+            json={"Error": "zoekt: search rejected because the server is overloaded"},
+        )
+    )
+    with pytest.raises(
+        ZoektBackendError,
+        match=(
+            "POST /api/search returned 503: zoekt: search rejected because the server is overloaded"
+        ),
+    ) as exc_503:
+        await client.search("foo")
+    assert exc_503.value.status_code == 503
+
+    for err_json in (["not-a-dict-error"], {"detail": "no Error key"}):
+        respx.post(SEARCH_URL).mock(return_value=httpx.Response(400, json=err_json))
+        with pytest.raises(ZoektBackendError, match=r"^POST /api/search returned 400$"):
+            await client.search("foo")
+
+    # 3. Empty branch omits `b` query param on GET /print
+    print_route = respx.get(PRINT_URL).mock(
+        return_value=httpx.Response(
+            200,
+            text="print('hi')\n",
+            headers={"content-type": "text/plain; charset=utf-8"},
+        )
+    )
+    txt_no_branch = await client.get_file("flask-app", "app.py", branch="")
+    assert txt_no_branch == "print('hi')\n"
+    assert "b=" not in str(print_route.calls.last.request.url)
+
+    # 4. Upstream zoekt #1260 exact-branch match: default branch="HEAD" retries without `b`
+    # when repo was indexed under `-branches main` (418 "ambiguous result: []")
+    before_retry = print_route.call_count
+    print_route.mock(
+        side_effect=[
+            httpx.Response(418, text="ambiguous result: []\n"),
+            httpx.Response(
+                200,
+                text="from flask import Flask\n",
+                headers={"content-type": "text/plain; charset=utf-8"},
+            ),
+        ]
+    )
+    txt_fallback = await client.get_file("flask-app", "app.py", branch="HEAD")
+    assert txt_fallback == "from flask import Flask\n"
+    assert print_route.call_count - before_retry == 2
+    assert "b=HEAD" in str(print_route.calls[-2].request.url)
+    assert "b=" not in str(print_route.calls[-1].request.url)
+
+    # Explicit non-HEAD branch or true multi-branch ambiguity does NOT silently mask errors
+    before_explicit = print_route.call_count
+    print_route.mock(return_value=httpx.Response(418, text="ambiguous result: []\n"))
+    with pytest.raises(ZoektBackendError) as exc_branch:
+        await client.get_file("flask-app", "app.py", branch="nonexistent-branch")
+    assert exc_branch.value.status_code == 418
+    assert print_route.call_count - before_explicit == 1
+
+    before_multi = print_route.call_count
+    print_route.mock(return_value=httpx.Response(418, text="ambiguous result: [app.py app.py]\n"))
+    with pytest.raises(ZoektBackendError) as exc_multi:
+        await client.get_file("flask-app", "app.py", branch="HEAD")
+    assert exc_multi.value.status_code == 418
+    assert print_route.call_count - before_multi == 1
