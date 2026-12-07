@@ -1,57 +1,93 @@
 name: Release
 
 # Fires only on annotated / lightweight tags that look like a version:
-# v0.1.0, v1.2.3-rc1, etc. Pushes to main do nothing here — CI runs in
+# v0.4.2, v1.2.3-rc1, etc. Pushes to main do nothing here — CI runs in
 # ci.yml. See RELEASING.md for the full cut-a-release flow.
 on:
   push:
     tags:
       - 'v*'
 
+permissions: {}
+
 # Only one release run per tag; newer pushes don't interrupt an
 # in-flight publish because we DO NOT want to cancel a half-finished
-# PyPI upload.
+# release or registry upload.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   # -------------------------------------------------------------------
-  # 1. Fail fast if the tag and pyproject.toml disagree.
+  # 1. Fail fast if the tag, pyproject.toml, __init__.py, or flake.nix disagree.
   # -------------------------------------------------------------------
   verify-version:
-    name: Verify tag matches pyproject.toml
+    name: Verify tag matches package manifests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.extract.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Extract tag version and compare with pyproject.toml
+      - name: Extract tag version and compare with pyproject.toml, __init__.py, and flake.nix
         id: extract
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG_VERSION="${GITHUB_REF#refs/tags/v}"
-          PY_VERSION=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          echo "tag:        v${TAG_VERSION}"
-          echo "pyproject:  ${PY_VERSION}"
-          if [ "${TAG_VERSION}" != "${PY_VERSION}" ]; then
-            echo "::error::Git tag (v${TAG_VERSION}) does not match pyproject.toml version (${PY_VERSION}). Bump pyproject.toml before tagging."
-            exit 1
-          fi
-          echo "version=${PY_VERSION}" >> "${GITHUB_OUTPUT}"
+          python3 - <<'PY'
+          import os, pathlib, re, sys, tomllib
+
+          tag = os.environ["TAG_NAME"]
+          if not tag.startswith("v"):
+              print(f"::error::Tag {tag!r} must start with 'v'", file=sys.stderr)
+              sys.exit(1)
+          tag_version = tag[1:]
+
+          py_version = tomllib.loads(pathlib.Path("pyproject.toml").read_text("utf-8"))["project"]["version"]
+          init_text = pathlib.Path("src/zoekt_mcp/__init__.py").read_text("utf-8")
+          init_match = re.search(r'__version__\s*=\s*"([^"]+)"', init_text)
+          init_version = init_match.group(1) if init_match else ""
+          flake_versions = set(re.findall(r'version\s*=\s*"([^"]+)";', pathlib.Path("flake.nix").read_text("utf-8")))
+
+          print(f"tag:        v{tag_version}")
+          print(f"pyproject:  {py_version}")
+          print(f"__init__:   {init_version}")
+          print(f"flake.nix:  {sorted(flake_versions)}")
+
+          if tag_version != py_version or tag_version != init_version or flake_versions != {tag_version}:
+              print(
+                  f"::error::Version mismatch across tag (v{tag_version}), pyproject.toml ({py_version}), "
+                  f"__init__.py ({init_version}), or flake.nix ({sorted(flake_versions)}).",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={py_version}\n")
+          PY
 
   # -------------------------------------------------------------------
-  # 2. Build the wheel + sdist once and hand them to downstream jobs.
+  # 2. Build the wheel + sdist, attest SLSA provenance, and sign with Sigstore OIDC.
   # -------------------------------------------------------------------
   build-wheel:
-    name: Build wheel + sdist
+    name: Build & sign wheel + sdist
     runs-on: ubuntu-latest
     needs: verify-version
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -64,48 +100,92 @@ jobs:
       - name: Build distribution artifacts
         run: uv build
 
-      - name: Upload dist artifact
+      - name: Upload Python packages artifact (for optional PyPI publish)
         uses: actions/upload-artifact@v4
         with:
-          name: dist
-          path: dist/
+          name: dist-packages
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Generate GitHub SLSA artifact attestation (public repositories)
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign distributions with Sigstore OIDC + SLSA predicate
+        env:
+          GITHUB_SHA_VAL: ${{ github.sha }}
+          GITHUB_REPO_VAL: ${{ github.repository }}
+          GITHUB_RUN_ID_VAL: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import json, os
+          repo = os.environ["GITHUB_REPO_VAL"]
+          sha = os.environ["GITHUB_SHA_VAL"]
+          run_id = os.environ["GITHUB_RUN_ID_VAL"]
+          json.dump(
+              {
+                  "builder": {"id": f"https://github.com/{repo}/actions/runs/{run_id}"},
+                  "buildType": "https://slsa.dev/uv-build/v1",
+                  "invocation": {"configSource": {"uri": f"git+https://github.com/{repo}", "digest": {"sha1": sha}}},
+                  "materials": [{"uri": f"git+https://github.com/{repo}", "digest": {"sha1": sha}}],
+              },
+              open("predicate.json", "w", encoding="utf-8"),
+          )
+          '
+          for f in dist/*.whl dist/*.tar.gz; do
+            cosign sign-blob --yes --bundle "${f}.sigstore.json" "$f"
+            cosign attest-blob --yes --predicate predicate.json --type slsaprovenance --bundle "${f}.intoto.jsonl" "$f"
+          done
+          rm -f predicate.json
+
+      - name: Upload signed release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
           if-no-files-found: error
           retention-days: 7
 
   # -------------------------------------------------------------------
-  # 3a. Publish the wheel to PyPI via Trusted Publishing.
+  # 3a. Optional: Publish the wheel + sdist to PyPI via Trusted Publishing.
   #
-  # No API tokens. Requires a matching "Trusted publisher" configured
-  # on PyPI (see RELEASING.md) and a GitHub "pypi" environment in repo
-  # settings. The environment also lets you add deploy-protection
-  # reviewers later without touching this workflow.
+  # Opt-in via repository variable ENABLE_PYPI_PUBLISH == 'true' because
+  # upstream pypi.org/project/zoekt-mcp is owned by radiovisual.
   # -------------------------------------------------------------------
   publish-pypi:
-    name: Publish to PyPI
+    name: Publish to PyPI (opt-in)
+    if: vars.ENABLE_PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     needs: build-wheel
     environment:
       name: pypi
       url: https://pypi.org/project/zoekt-mcp/
     permissions:
-      id-token: write   # required for OIDC / Trusted Publishing
+      id-token: write
       contents: read
     steps:
-      - name: Download dist artifact
+      - name: Download dist-packages artifact
         uses: actions/download-artifact@v4
         with:
-          name: dist
+          name: dist-packages
           path: dist/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
   # -------------------------------------------------------------------
-  # 3b. Build and push a multi-arch image to ghcr.io.
-  #
-  # Runs in parallel with publish-pypi — a PyPI outage must not block
-  # the image release and vice versa. The create-release job below
-  # waits for both.
+  # 3b. Build and push a multi-arch image to ghcr.io/innodataagenticresearch/zoekt-mcp.
   # -------------------------------------------------------------------
   publish-ghcr:
     name: Publish image to ghcr.io
@@ -117,6 +197,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU (multi-arch emulation)
         uses: docker/setup-qemu-action@v3
@@ -146,9 +228,9 @@ jobs:
             org.opencontainers.image.description=MCP server exposing Sourcegraph Zoekt code search to AI agents
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.licenses=MIT
-            io.modelcontextprotocol.server.name=io.github.radiovisual/zoekt-mcp
+            io.modelcontextprotocol.server.name=io.github.${{ github.repository }}
           annotations: |
-            io.modelcontextprotocol.server.name=io.github.radiovisual/zoekt-mcp
+            io.modelcontextprotocol.server.name=io.github.${{ github.repository }}
 
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v5
@@ -164,22 +246,30 @@ jobs:
           cache-to: type=gha,mode=max
 
   # -------------------------------------------------------------------
-  # 4. Create the GitHub release only if both publishes succeeded.
-  #
-  # Attaches deploy/docker-compose.yml and deploy/index.sh as assets so
-  # users can `curl -LO` them directly from the release page without
-  # cloning the repo. Release notes are auto-generated from merged PRs
-  # and categorized via .github/release.yml.
+  # 4. Create the GitHub release with signed wheel/sdist + compose assets.
   # -------------------------------------------------------------------
   create-release:
     name: Create GitHub release
     runs-on: ubuntu-latest
-    needs: [publish-pypi, publish-ghcr]
+    needs: [build-wheel, publish-ghcr, publish-pypi]
+    if: >-
+      always() &&
+      needs.build-wheel.result == 'success' &&
+      needs.publish-ghcr.result == 'success' &&
+      (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
     permissions:
       contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download signed release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
 
       - name: Create release
         uses: softprops/action-gh-release@v2
@@ -187,33 +277,29 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
+            dist/*
             deploy/docker-compose.yml
             deploy/index.sh
 
   # -------------------------------------------------------------------
-  # 5. Publish the server to the official MCP Registry.
+  # 5. Optional: Publish the server to the official MCP Registry.
   #
-  # Runs last — only if PyPI, GHCR, and the GitHub release all succeeded.
-  # Uses GitHub OIDC (no secrets) and the `io.github.radiovisual/*`
-  # namespace, which mcp-publisher verifies against the workflow's
-  # OIDC token. Version fields in server.json are patched on the fly
-  # from the tag so we have exactly one source of truth (the git tag).
-  # Ownership is verified via:
-  #   - a hidden `mcp-name:` marker in README.md (which is the PyPI
-  #     project description)
-  #   - an `io.modelcontextprotocol.server.name` OCI annotation on the
-  #     ghcr.io image (passed through docker/metadata-action above)
+  # Opt-in via repository variable ENABLE_MCP_REGISTRY_PUBLISH == 'true'.
+  # Uses GitHub OIDC under `io.github.InnodataAgenticResearch/zoekt-mcp`.
   # -------------------------------------------------------------------
   publish-mcp-registry:
-    name: Publish to MCP Registry
+    name: Publish to MCP Registry (opt-in)
+    if: vars.ENABLE_MCP_REGISTRY_PUBLISH == 'true'
     runs-on: ubuntu-latest
     needs: create-release
     permissions:
-      id-token: write   # required for github-oidc auth
+      id-token: write
       contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install mcp-publisher
         run: |
@@ -222,16 +308,28 @@ jobs:
             | tar xz mcp-publisher
 
       - name: Patch server.json version fields from tag
+        env:
+          REPO_FULL: ${{ github.repository }}
+          PYPI_ENABLED: ${{ vars.ENABLE_PYPI_PUBLISH }}
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF#refs/tags/v}"
-          echo "Setting server.json versions to ${VERSION}"
+          REPO_LOWER="$(printf '%s' "${REPO_FULL}" | tr '[:upper:]' '[:lower:]')"
+          echo "Setting server.json versions to ${VERSION} (oci=ghcr.io/${REPO_LOWER}:${VERSION})"
           jq \
             --arg v "${VERSION}" \
-            --arg oci "ghcr.io/radiovisual/zoekt-mcp:${VERSION}" \
+            --arg oci "ghcr.io/${REPO_LOWER}:${VERSION}" \
+            --arg pypi_on "${PYPI_ENABLED}" \
             '.version = $v
-             | .packages[0].version = $v
-             | .packages[1].identifier = $oci' \
+             | .packages = (
+                 .packages
+                 | map(
+                     if .registryType == "pypi" then .version = $v
+                     elif .registryType == "oci" then .identifier = $oci
+                     else . end
+                   )
+                 | if $pypi_on == "true" then . else map(select(.registryType != "pypi")) end
+               )' \
             server.json > server.json.tmp
           mv server.json.tmp server.json
           cat server.json

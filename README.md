@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/InnodataAgenticResearch/zoekt-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/InnodataAgenticResearch/zoekt-mcp/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/zoekt-mcp.svg)](https://pypi.org/project/zoekt-mcp/)
-[![ghcr.io](https://img.shields.io/badge/ghcr.io-zoekt--mcp-blue)](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp)
+[![ghcr.io](https://img.shields.io/badge/ghcr.io-zoekt--mcp-blue)](https://github.com/InnodataAgenticResearch/zoekt-mcp/pkgs/container/zoekt-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-listed-blue)](https://registry.modelcontextprotocol.io/v0.1/servers?search=zoekt-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -19,10 +19,14 @@ over your repositories regardless of the language you're working in.
   [ghcr.io](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp),
   and listed in the
   [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=zoekt-mcp);
-  this hardened fork (`v0.4.2`) can be run directly via `uvx --from git+https://github.com/InnodataAgenticResearch/zoekt-mcp zoekt-mcp` or `nix profile install github:InnodataAgenticResearch/zoekt-mcp#zoekt-mcp`.
+  this hardened fork (`v0.4.2`) publishes signed
+  [GitHub releases](https://github.com/InnodataAgenticResearch/zoekt-mcp/releases/latest)
+  and multi-arch container images to
+  [`ghcr.io/innodataagenticresearch/zoekt-mcp`](https://github.com/InnodataAgenticResearch/zoekt-mcp/pkgs/container/zoekt-mcp),
+  and can also be run directly via `uvx --from git+https://github.com/InnodataAgenticResearch/zoekt-mcp zoekt-mcp` or `nix profile install github:InnodataAgenticResearch/zoekt-mcp#zoekt-mcp`.
 - **Backend:** a `zoekt-webserver` you run yourself via the Docker
   Compose file attached to every
-  [GitHub release](https://github.com/radiovisual/zoekt-mcp/releases/latest) —
+  [GitHub release](https://github.com/InnodataAgenticResearch/zoekt-mcp/releases/latest) —
   or point the MCP server at any existing zoekt-webserver or
   Microsoft 365-authenticated Zoekt web gateway (`https://code.innodata.studio`).
 - **Tools exposed:** `search_code`, `list_repos` (automatically enriched with GitHub `owners`, `pushed_at`, `pr_open`, and `pr_total` when `/api/repo-metadata` is available), and `get_file`.
@@ -150,7 +154,7 @@ the backend:
   The installer drops `uv` and `uvx` into `~/.local/bin/` (Linux/macOS)
   or `%USERPROFILE%\.local\bin\` (Windows). Verify with `uv --version`.
 
-- **…or Docker** — for the `docker run ghcr.io/radiovisual/zoekt-mcp`
+- **…or Docker** — for the `docker run ghcr.io/innodataagenticresearch/zoekt-mcp`
   install path. Any recent Docker Desktop or engine works. You need
   Docker anyway for the backend, so this path saves you from
   installing `uv` if you don't already have it.
@@ -159,7 +163,7 @@ And for the backend:
 
 - **Docker with Compose v2** — runs `zoekt-webserver` and the
   one-shot indexer via the compose file attached to every
-  [release](https://github.com/radiovisual/zoekt-mcp/releases/latest).
+  [release](https://github.com/InnodataAgenticResearch/zoekt-mcp/releases/latest).
 
 ### 1. Start the backend (once per machine)
 
@@ -171,8 +175,8 @@ bring them up against whatever directory holds your code:
 ```bash
 # Fetch the two files you need from the latest release.
 mkdir -p ~/.zoekt-mcp && cd ~/.zoekt-mcp
-curl -LO https://github.com/radiovisual/zoekt-mcp/releases/latest/download/docker-compose.yml
-curl -LO https://github.com/radiovisual/zoekt-mcp/releases/latest/download/index.sh
+curl -LO https://github.com/InnodataAgenticResearch/zoekt-mcp/releases/latest/download/docker-compose.yml
+curl -LO https://github.com/InnodataAgenticResearch/zoekt-mcp/releases/latest/download/index.sh
 chmod +x index.sh
 
 # Point the indexer at any parent directory on your machine.
@@ -303,7 +307,7 @@ spawn it over stdio exactly like the `uvx` path.
         "run", "-i", "--rm",
         "--network=host",
         "-e", "ZOEKT_URL=http://localhost:6070",
-        "ghcr.io/radiovisual/zoekt-mcp:latest"
+        "ghcr.io/innodataagenticresearch/zoekt-mcp:latest"
       ]
     }
   }
@@ -318,7 +322,7 @@ On Docker Desktop (macOS/Windows) the host isn't reachable via
 "args": [
   "run", "-i", "--rm",
   "-e", "ZOEKT_URL=http://host.docker.internal:6070",
-  "ghcr.io/radiovisual/zoekt-mcp:latest"
+  "ghcr.io/innodataagenticresearch/zoekt-mcp:latest"
 ]
 ```
 
@@ -871,4 +875,4 @@ elsewhere, add `-rpc` to its argv and restart.
 
 MIT — see [`LICENSE`](LICENSE).
 
-<!-- mcp-name: io.github.radiovisual/zoekt-mcp -->
+<!-- mcp-name: io.github.InnodataAgenticResearch/zoekt-mcp -->

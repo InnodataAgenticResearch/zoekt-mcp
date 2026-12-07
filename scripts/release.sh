@@ -154,11 +154,12 @@ if ! ${SKIP_BUMP}; then
   command -v uv >/dev/null 2>&1 \
     || die "uv is required to bump pyproject.toml (install from https://docs.astral.sh/uv/)"
 
-  say "Bumping pyproject.toml version"
+  say "Bumping pyproject.toml, src/zoekt_mcp/__init__.py, and flake.nix version"
   run "uv version '${VERSION}'"
+  run "python3 -c 'import pathlib,re,sys; v=sys.argv[1]; p1=pathlib.Path(\"src/zoekt_mcp/__init__.py\"); p1.write_text(re.sub(r\"__version__\\s*=\\s*\\\"[^\\\"]+\\\"\", f\"__version__ = \\\"{v}\\\"\", p1.read_text(\"utf-8\")), \"utf-8\"); p2=pathlib.Path(\"flake.nix\"); p2.write_text(re.sub(r\"version\\s*=\\s*\\\"[^\\\"]+\\\";\", f\"version = \\\"{v}\\\";\", p2.read_text(\"utf-8\")), \"utf-8\")' '${VERSION}'"
 
   say "Committing the bump"
-  run "git add pyproject.toml uv.lock 2>/dev/null || git add pyproject.toml"
+  run "git add pyproject.toml src/zoekt_mcp/__init__.py flake.nix uv.lock 2>/dev/null || git add pyproject.toml src/zoekt_mcp/__init__.py flake.nix"
   run "git commit -m 'chore(release): ${TAG}'"
 fi
 
@@ -179,4 +180,4 @@ if ${DRY_RUN}; then
 fi
 
 say "Done. Release workflow is now running:"
-say "  https://github.com/radiovisual/zoekt-mcp/actions/workflows/release.yml"
+say "  https://github.com/InnodataAgenticResearch/zoekt-mcp/actions/workflows/release.yml"

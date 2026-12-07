@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.radiovisual/zoekt-mcp",
+  "name": "io.github.InnodataAgenticResearch/zoekt-mcp",
   "description": "Fast indexed code search for AI agents, powered by Sourcegraph Zoekt.",
   "repository": {
-    "url": "https://github.com/radiovisual/zoekt-mcp",
+    "url": "https://github.com/InnodataAgenticResearch/zoekt-mcp",
     "source": "github"
   },
   "version": "0.0.0",
@@ -27,7 +27,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/radiovisual/zoekt-mcp:0.0.0",
+      "identifier": "ghcr.io/innodataagenticresearch/zoekt-mcp:0.0.0",
       "transport": {
         "type": "stdio"
       },
