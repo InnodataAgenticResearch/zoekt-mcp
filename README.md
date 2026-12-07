@@ -13,7 +13,7 @@ etc. — so the agent can run fast, indexed, regex/symbol-aware code search
 over your repositories regardless of the language you're working in.
 
 - **MCP server:** Python, built on
-  [FastMCP](https://github.com/modelcontextprotocol/python-sdk), runs over
+  [MCP Python SDK v2 (`MCPServer`)](https://github.com/modelcontextprotocol/python-sdk), runs over
   stdio so clients can spawn it as a subprocess. Upstream releases are published to
   [PyPI](https://pypi.org/project/zoekt-mcp/),
   [ghcr.io](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp),
@@ -766,7 +766,7 @@ zoekt-mcp/
 ├── shac.star / checks/    # Starlark formatting, linting, typecheck & policy rules + tests
 ├── STANDARDS.md           # agentic engineering & security standards
 ├── docs/                  # strict Docusaurus 3 documentation site (`just docs-serve`)
-├── src/zoekt_mcp/         # FastMCP stdio server, async Zoekt client & M365 FOCI auth
+├── src/zoekt_mcp/         # MCPServer stdio server, async Zoekt client & M365 FOCI auth
 ├── tests/
 │   ├── test_client_unit.py     # deterministic 100%-coverage client/auth/CLI unit tests
 │   ├── test_server_shaping.py  # deterministic MCP tool & response-shaping unit tests

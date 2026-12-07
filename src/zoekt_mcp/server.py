@@ -1,7 +1,7 @@
-"""FastMCP server wiring for zoekt-mcp.
+"""MCPServer wiring for zoekt-mcp.
 
 Exposes :func:`build_server`, a factory that returns a configured
-:class:`mcp.server.fastmcp.FastMCP` instance bound to a
+:class:`mcp.server.mcpserver.MCPServer` instance bound to a
 :class:`ZoektClient` and with three tools registered:
 
 * ``search_code`` — run a zoekt query, return compact match records.
@@ -14,7 +14,7 @@ from __future__ import annotations
 import base64
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from .auth import resolve_auth_token
 from .client import ZoektClient
@@ -39,8 +39,8 @@ DEFAULT_CONTEXT_LINES = 3
 CONTEXT_LINES_CEILING = 20
 
 
-def build_server(config: ZoektConfig, *, client: ZoektClient | None = None) -> FastMCP:
-    """Create a FastMCP server configured against ``config``.
+def build_server(config: ZoektConfig, *, client: ZoektClient | None = None) -> MCPServer:
+    """Create an MCPServer configured against ``config``.
 
     The returned server owns a :class:`ZoektClient`. Callers should run
     it via ``server.run(transport="stdio")`` and let process exit close
@@ -54,13 +54,13 @@ def build_server(config: ZoektConfig, *, client: ZoektClient | None = None) -> F
             auth_file=config.auth_file,
         ),
     )
-    mcp = FastMCP(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
+    mcp = MCPServer(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
     _register_tools(mcp, zoekt_client)
     mcp.__dict__["_zoekt_client"] = zoekt_client
     return mcp
 
 
-def _register_tools(mcp: FastMCP, client: ZoektClient) -> None:
+def _register_tools(mcp: MCPServer, client: ZoektClient) -> None:
     @mcp.tool()
     async def search_code(
         query: str,

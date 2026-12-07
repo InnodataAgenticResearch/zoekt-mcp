@@ -21,6 +21,8 @@ from typing import Any
 
 import httpx
 import pytest
+from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult
 
 from zoekt_mcp.__main__ import _run_login, _run_status, main
 from zoekt_mcp.auth import (
@@ -89,6 +91,18 @@ def _all_repo_names(list_result: dict[str, Any]) -> list[str]:
     return names
 
 
+async def _call_tool_dict(
+    mcp: MCPServer,
+    name: str,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    result = await mcp.call_tool(name, arguments)
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error
+    assert isinstance(result.structured_content, dict)
+    return dict(result.structured_content)
+
+
 async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Path) -> None:
     """When pointed at an M365 Zoekt Auth Gate, verify auth enforcement and full MCP tool E2E."""
     who_unauth = httpx.get(f"{BACKEND_URL.rstrip('/')}/_auth/whoami", timeout=5.0)
@@ -124,7 +138,7 @@ async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Pat
     rc_status = await _run_status(status_cfg)
     assert rc_status == 0
 
-    # 4. Build the FastMCP server bound to the persisted auth_file and exercise all 3 MCP tools
+    # 4. Build the MCPServer bound to the persisted auth_file and exercise all 3 MCP tools
     cfg = ZoektConfig(
         backend_url=BACKEND_URL,
         timeout=20.0,
@@ -132,9 +146,10 @@ async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Pat
     )
     mcp = build_server(cfg)
     try:
-        tools: dict[str, Any] = {t.name: t for t in mcp._tool_manager.list_tools()}
+        tools = {t.name: t for t in await mcp.list_tools()}
+        assert set(tools.keys()) == {"search_code", "list_repos", "get_file"}
 
-        repos_res = await tools["list_repos"].fn(filter="makor")
+        repos_res = await _call_tool_dict(mcp, "list_repos", {"filter": "makor"})
         assert repos_res["count"] >= 1
         makor_entries = [
             r for r in repos_res["repos"] if r["name"] == "github.com/InnodataAgenticResearch/makor"
@@ -143,25 +158,37 @@ async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Pat
         assert "pushed_at" in makor_entries[0]
         assert isinstance(makor_entries[0].get("owners"), list)
 
-        search_res = await tools["search_code"].fn(
-            query="repo:InnodataAgenticResearch/makor file:^README\\.md$ Makor",
-            max_results=10,
-            context_lines=2,
+        search_res = await _call_tool_dict(
+            mcp,
+            "search_code",
+            {
+                "query": "repo:InnodataAgenticResearch/makor file:^README\\.md$ Makor",
+                "max_results": 10,
+                "context_lines": 2,
+            },
         )
         assert search_res["file_count"] >= 1
         assert any(f["file"] == "README.md" for f in search_res["files"])
 
-        sym_res = await tools["search_code"].fn(
-            query="repo:InnodataAgenticResearch/makor sym:SiYuanAuthGateway",
-            max_results=10,
-            context_lines=2,
+        sym_res = await _call_tool_dict(
+            mcp,
+            "search_code",
+            {
+                "query": "repo:InnodataAgenticResearch/makor sym:SiYuanAuthGateway",
+                "max_results": 10,
+                "context_lines": 2,
+            },
         )
         assert sym_res["file_count"] >= 1
 
-        file_res = await tools["get_file"].fn(
-            repo="github.com/InnodataAgenticResearch/makor",
-            path="README.md",
-            branch="HEAD",
+        file_res = await _call_tool_dict(
+            mcp,
+            "get_file",
+            {
+                "repo": "github.com/InnodataAgenticResearch/makor",
+                "path": "README.md",
+                "branch": "HEAD",
+            },
         )
         assert "# makor" in file_res["content"]
         assert "<!DOCTYPE html>" not in file_res["content"]

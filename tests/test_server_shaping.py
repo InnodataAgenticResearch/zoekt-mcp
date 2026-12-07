@@ -8,6 +8,8 @@ from typing import Any
 
 import httpx
 import respx
+from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult
 
 from zoekt_mcp.client import DEFAULT_BACKEND_URL, ZoektClient
 from zoekt_mcp.config import ZoektConfig
@@ -232,6 +234,18 @@ def test_shape_list_result_enriches_gateway_metadata() -> None:
     assert "owners" not in shaped["repos"][2]
 
 
+async def _call_tool_dict(
+    mcp: MCPServer,
+    name: str,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    result = await mcp.call_tool(name, arguments)
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error
+    assert isinstance(result.structured_content, dict)
+    return dict(result.structured_content)
+
+
 @respx.mock
 async def test_build_server_and_tool_execution(tmp_path: Path) -> None:
     respx.post(f"{DEFAULT_BACKEND_URL}/api/search").mock(
@@ -265,25 +279,31 @@ async def test_build_server_and_tool_execution(tmp_path: Path) -> None:
     )
     async with ZoektClient(DEFAULT_BACKEND_URL, auth_token="tok-123") as custom_client:
         mcp = build_server(cfg, client=custom_client)
-        # Invoke the registered tools via FastMCP tool manager
-        tools: dict[str, Any] = {t.name: t for t in mcp._tool_manager.list_tools()}
+        assert isinstance(mcp, MCPServer)
+        tools = {t.name: t for t in await mcp.list_tools()}
         assert set(tools.keys()) == {"search_code", "list_repos", "get_file"}
 
-        search_res = await tools["search_code"].fn(
-            query="def hello", max_results=10, context_lines=2
+        search_res = await _call_tool_dict(
+            mcp,
+            "search_code",
+            {"query": "def hello", "max_results": 10, "context_lines": 2},
         )
         assert search_res["file_count"] == 1
 
-        list_all = await tools["list_repos"].fn(filter="")
+        list_all = await _call_tool_dict(mcp, "list_repos", {"filter": ""})
         assert list_all["count"] == 1
 
-        list_bare = await tools["list_repos"].fn(filter="makor")
+        list_bare = await _call_tool_dict(mcp, "list_repos", {"filter": "makor"})
         assert list_bare["count"] == 1
 
-        list_prefixed = await tools["list_repos"].fn(filter="repo:makor")
+        list_prefixed = await _call_tool_dict(mcp, "list_repos", {"filter": "repo:makor"})
         assert list_prefixed["count"] == 1
 
-        file_res = await tools["get_file"].fn(repo="makor", path="README.md", branch="HEAD")
+        file_res = await _call_tool_dict(
+            mcp,
+            "get_file",
+            {"repo": "makor", "path": "README.md", "branch": "HEAD"},
+        )
         assert file_res["content"] == "# makor\n"
 
     # Also verify default client construction path in build_server
@@ -343,11 +363,14 @@ async def test_upstream_zoekt_shaping_skipped_stats_subrepos_and_bm25_tool(
     )
     async with ZoektClient(DEFAULT_BACKEND_URL) as custom_client:
         mcp = build_server(cfg, client=custom_client)
-        tools: dict[str, Any] = {t.name: t for t in mcp._tool_manager.list_tools()}
-        await tools["search_code"].fn(
-            query="rank or score",
-            max_results=20,
-            context_lines=2,
-            bm25_scoring=True,
+        await _call_tool_dict(
+            mcp,
+            "search_code",
+            {
+                "query": "rank or score",
+                "max_results": 20,
+                "context_lines": 2,
+                "bm25_scoring": True,
+            },
         )
     assert b'"UseBM25Scoring":true' in search_route.calls.last.request.content
