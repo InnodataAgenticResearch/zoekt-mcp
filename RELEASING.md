@@ -3,22 +3,23 @@
 This document covers **how** to cut a release. For the design rationale
 (why declarative versioning, why multi-arch, why no auto-bump bot).
 
-A release does four things, all wired to a single `v*` tag push:
+A release on `InnodataAgenticResearch/zoekt-mcp` runs on every `v*` tag push:
 
-1. Publishes the wheel + sdist to
-   [PyPI](https://pypi.org/project/zoekt-mcp/) via
-   [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) —
-   no API tokens, no secrets.
+1. Builds the wheel + sdist via `uv build`, generates a GitHub SLSA
+   Build Provenance Attestation, and signs both artifacts with keyless
+   Sigstore Cosign OIDC (`.sigstore.json` + `.intoto.jsonl`).
 2. Builds and pushes a multi-arch (`linux/amd64` + `linux/arm64`)
    container image to
-   [`ghcr.io/radiovisual/zoekt-mcp`](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp).
+   [`ghcr.io/innodataagenticresearch/zoekt-mcp`](https://github.com/InnodataAgenticResearch/zoekt-mcp/pkgs/container/zoekt-mcp).
 3. Creates a
-   [GitHub release](https://github.com/radiovisual/zoekt-mcp/releases)
-   with auto-generated notes from merged PRs, and attaches
-   `deploy/docker-compose.yml` + `deploy/index.sh` as downloadable
-   assets so users never have to clone the repo to run the backend.
-4. Nothing else. The workflow does not bump versions, does not commit
-   back to `main`, and does not post to any external system.
+   [GitHub release](https://github.com/InnodataAgenticResearch/zoekt-mcp/releases)
+   with auto-generated notes from merged PRs, attaching the signed wheel,
+   sdist, Sigstore bundles, `deploy/docker-compose.yml`, and
+   `deploy/index.sh` as downloadable assets.
+4. Optionally publishes to PyPI (when `vars.ENABLE_PYPI_PUBLISH == 'true'`)
+   and/or the official MCP Registry (when
+   `vars.ENABLE_MCP_REGISTRY_PUBLISH == 'true'`). The workflow does not bump
+   versions or commit back to `main`.
 
 ## One-time setup (do this before the first release)
 
@@ -32,11 +33,12 @@ On [pypi.org](https://pypi.org):
 1. Sign in → **Your account** → **Publishing**.
 2. Under **Add a new pending publisher**, fill in:
    - **PyPI project name:** `zoekt-mcp`
-   - **Owner:** `radiovisual`
+   - **Owner:** `InnodataAgenticResearch`
    - **Repository name:** `zoekt-mcp`
    - **Workflow name:** `release.yml`
    - **Environment name:** `pypi`
-3. Submit.
+3. Submit, and set repository variable `ENABLE_PYPI_PUBLISH=true` under
+   **Settings → Secrets and variables → Actions → Variables**.
 
 "Pending" means the project does not exist on PyPI yet — that is
 correct for the first release. The first successful publish converts
@@ -59,7 +61,7 @@ The first `publish-ghcr` run creates the package as **private** by
 default. After it succeeds once:
 
 1. Open
-   [github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp).
+   [github.com/InnodataAgenticResearch/zoekt-mcp/pkgs/container/zoekt-mcp](https://github.com/InnodataAgenticResearch/zoekt-mcp/pkgs/container/zoekt-mcp).
 2. **Package settings → Danger Zone → Change visibility → Public**.
 
 Only needed once. Every subsequent release reuses the same public
@@ -130,7 +132,7 @@ which handles everything else.
 ## What happens after the push
 
 Watch the run at
-[Actions → Release](https://github.com/radiovisual/zoekt-mcp/actions/workflows/release.yml).
+[Actions → Release](https://github.com/InnodataAgenticResearch/zoekt-mcp/actions/workflows/release.yml).
 Six jobs run in this order:
 
 ```text
@@ -153,21 +155,24 @@ build-wheel  ────┤                    ├─▶  create-release ─▶
    rules (if you add them) apply here.
 4. **`publish-ghcr`** builds a multi-arch image from `Dockerfile` and
    pushes it to
-   [`ghcr.io/radiovisual/zoekt-mcp`](https://github.com/radiovisual/zoekt-mcp/pkgs/container/zoekt-mcp)
+   [`ghcr.io/innodataagenticresearch/zoekt-mcp`](https://github.com/InnodataAgenticResearch/zoekt-mcp/pkgs/container/zoekt-mcp)
    with tags derived via
    [`docker/metadata-action`](https://github.com/docker/metadata-action):
-   `:0.2.0`, `:0.2`, `:0`, `:latest` for finals; only `:0.2.0-rc1`
+   `:0.4.2`, `:0.4`, `:0`, `:latest` for finals; only `:0.4.2-rc1`
    (etc.) for prereleases. The image carries an
    `io.modelcontextprotocol.server.name` annotation that the MCP
    Registry uses to verify ownership of the `ghcr.io` artifact.
-5. **`create-release`** waits for **both** publish jobs to succeed,
+5. **`create-release`** waits for **`build-wheel`** and **`publish-ghcr`**
+   (plus **`publish-pypi`** when enabled) to succeed,
    then creates the GitHub release with auto-generated notes
-   (categorized by `.github/release.yml`) and attaches
+   (categorized by `.github/release.yml`) and attaches the signed wheel,
+   sdist, Sigstore bundles, and
    `deploy/docker-compose.yml` + `deploy/index.sh` as release assets.
-6. **`publish-mcp-registry`** runs last — only if everything above
+6. **`publish-mcp-registry`** runs last (when
+   `vars.ENABLE_MCP_REGISTRY_PUBLISH == 'true'`) — only if everything above
    went green — and publishes the server to the
    [official MCP Registry](https://registry.modelcontextprotocol.io/)
-   under the `io.github.radiovisual/zoekt-mcp` namespace.
+   under the `io.github.InnodataAgenticResearch/zoekt-mcp` namespace.
    Authenticates via GitHub OIDC (no secrets required) and patches
    `server.json` version fields from the tag on the fly, so the git
    tag stays the single source of truth. Ownership is verified by
@@ -189,12 +194,12 @@ uvx zoekt-mcp --help
 pip index versions zoekt-mcp            # should list the new version
 
 # ghcr.io
-docker pull ghcr.io/radiovisual/zoekt-mcp:latest
-docker run -i --rm ghcr.io/radiovisual/zoekt-mcp --help
+docker pull ghcr.io/innodataagenticresearch/zoekt-mcp:latest
+docker run -i --rm ghcr.io/innodataagenticresearch/zoekt-mcp --help
 
 # GitHub release + assets
-gh release view v0.2.0
-gh release download v0.2.0 -p docker-compose.yml -p index.sh
+gh release view v0.4.2 --repo InnodataAgenticResearch/zoekt-mcp
+gh release download v0.4.2 --repo InnodataAgenticResearch/zoekt-mcp -p docker-compose.yml -p index.sh
 
 # MCP Registry
 curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=zoekt-mcp" \
@@ -217,7 +222,7 @@ Three fields in `server.json` encode the release version:
 - `.version`
 - `.packages[0].version` (the PyPI entry)
 - `.packages[1].identifier` (the OCI entry — the version is inside
-  the image tag, e.g. `ghcr.io/radiovisual/zoekt-mcp:0.3.0`)
+  the image tag, e.g. `ghcr.io/innodataagenticresearch/zoekt-mcp:0.4.2`)
 
 The committed file keeps all three pinned at `0.0.0`. The
 `publish-mcp-registry` job patches them on the fly from the git tag
@@ -271,7 +276,7 @@ feedback loop is obviously slower than running it yourself.
 
 Two markers prove this repo owns the published artifacts:
 
-- **PyPI**: the literal string `mcp-name: io.github.radiovisual/zoekt-mcp`
+- **PyPI**: the literal string `mcp-name: io.github.InnodataAgenticResearch/zoekt-mcp`
   inside `README.md` (wrapped in an HTML comment at the bottom of the
   file). PyPI renders `README.md` as the project description, and the
   MCP Registry scans that page for this exact marker.
@@ -341,14 +346,14 @@ means a file was renamed without updating `release.yml`.
 
 **`publish-mcp-registry` fails with "Authentication failed".**
 The `id-token: write` permission is missing from the job or the
-`io.github.radiovisual/*` namespace doesn't match the workflow's
+`io.github.InnodataAgenticResearch/*` namespace doesn't match the workflow's
 OIDC issuer (e.g. the repo was transferred). The namespace must be
 `io.github.<owner>/...` where `<owner>` is the current GitHub owner
 of this repository.
 
 **`publish-mcp-registry` fails with "Package validation failed" on
 the PyPI entry.** The MCP Registry scanned the PyPI project page and
-couldn't find the `mcp-name: io.github.radiovisual/zoekt-mcp`
+couldn't find the `mcp-name: io.github.InnodataAgenticResearch/zoekt-mcp`
 marker. Make sure that string (exactly, including the HTML comment
 delimiters) is present in `README.md` on the released commit and
 that `pyproject.toml` still sets `readme = "README.md"`. PyPI
