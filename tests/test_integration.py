@@ -106,7 +106,8 @@ async def _call_tool_dict(
 async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Path) -> None:
     """When pointed at an M365 Zoekt Auth Gate, verify auth enforcement and full MCP tool E2E."""
     who_unauth = httpx.get(f"{BACKEND_URL.rstrip('/')}/_auth/whoami", timeout=5.0)
-    if who_unauth.status_code == 404:
+    content_type = who_unauth.headers.get("content-type", "").lower()
+    if who_unauth.status_code == 404 or "application/json" not in content_type:
         pytest.skip("Backend is a bare zoekt-webserver without M365 Auth Gate (INN-615)")
 
     # 1. Unauthenticated client must be rejected with 401 on list_repos, search, and get_file
