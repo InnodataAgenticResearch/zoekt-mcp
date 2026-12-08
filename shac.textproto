@@ -2,6 +2,13 @@
 min_shac_version: "0.1.64"
 allow_network: false
 ignore: "/flake.lock"
+vars: [
+    {
+        name: "automated_pr"
+        description: "Set to 'true' on automated dependency/bot branches (renovate/*, auto/*) to forbid protected workflow, governance, and policy edits."
+        default: "false"
+    }
+]
 passthrough_env: [
     {
         # Set by makor's shac wrapper. Mounted read-only so Nix-built tools, whose

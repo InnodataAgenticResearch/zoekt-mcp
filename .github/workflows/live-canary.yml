@@ -1,0 +1,61 @@
+name: Live Zoekt Docker Canary
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "45 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live-canary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-zoekt-canary:
+    name: Live Zoekt Docker Canary (zoekt-webserver + ctags + MCPServer E2E)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
+        with:
+          enable-cache: true
+
+      - name: Sync SHA256-locked Python environment
+        run: |
+          uv python install 3.12
+          uv sync --frozen --python 3.12
+
+      - name: Start live zoekt-indexer + zoekt-webserver against examples/ corpus
+        run: |
+          set -euo pipefail
+          ./tests/fixtures/up.sh
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:6070/healthz >/dev/null 2>&1; then
+              echo "zoekt-webserver healthy after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose -f deploy/docker-compose.yml logs >&2
+          exit 1
+
+      - name: Run live E2E integration tests (BM25, ctags sym:, and #1260 /print HEAD fallback)
+        env:
+          ZOEKT_URL: http://127.0.0.1:6070
+        run: uv run --no-sync pytest tests/test_integration.py -v
+
+      - name: Tear down live zoekt-webserver stack
+        if: always()
+        run: ./tests/fixtures/down.sh

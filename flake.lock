@@ -19,7 +19,25 @@
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
+        "shac-mcp-src": "shac-mcp-src",
         "shac-src": "shac-src"
+      }
+    },
+    "shac-mcp-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796692046,
+        "narHash": "sha256-U63CVXyVWointAfLTgREAVoo8KScm1whCTVIe9mEo8A=",
+        "owner": "InnodataAgenticResearch",
+        "repo": "shac-mcp",
+        "rev": "9cc43fd2132b7a3e4320532300525c3107d32fde",
+        "type": "github"
+      },
+      "original": {
+        "owner": "InnodataAgenticResearch",
+        "repo": "shac-mcp",
+        "rev": "9cc43fd2132b7a3e4320532300525c3107d32fde",
+        "type": "github"
       }
     },
     "shac-src": {
