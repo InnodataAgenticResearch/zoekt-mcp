@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - ".clusterfuzzlite/**"
+      - ".dockerignore"
       - ".github/workflows/cifuzz.yml"
   workflow_dispatch:
   schedule:
