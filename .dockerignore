@@ -12,6 +12,8 @@
 !LICENSE
 !src
 !src/**
+!.clusterfuzzlite
+!.clusterfuzzlite/**
 
 # Never include these even if the allow-list catches them.
 **/__pycache__

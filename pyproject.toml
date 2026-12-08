@@ -27,6 +27,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.100",
     "mypy>=2.4.1",
     "pre-commit>=3.7",
     "pymarkdownlnt>=0.9.36",

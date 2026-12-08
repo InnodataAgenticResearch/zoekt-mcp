@@ -8,6 +8,7 @@ load(
     "no_tracked_beads",
     "no_unexplained_pragma_or_disable",
     "no_unittest_mock_in_tests",
+    "no_unpinned_github_actions",
     "standards_doc_required",
 )
 
@@ -67,3 +68,18 @@ def test_no_deprecated_nip_io_gateway():
         "checks/policy_test.star": old_ip + "\n",
     })
     asserts.eq([(f.filepath, f.line) for f in res.findings], [("README.md", 1)])
+
+def test_no_unpinned_github_actions():
+    bad = testing.run(no_unpinned_github_actions, files = {
+        ".github/workflows/ci.yml": "steps:\n  - uses: actions/checkout@v4\n",
+    })
+    asserts.eq(len(bad.findings), 1)
+
+    good = testing.run(no_unpinned_github_actions, files = {
+        ".github/workflows/ci.yml": (
+            "steps:\n" +
+            "  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n" +
+            "  - uses: ./local-action\n"
+        ),
+    })
+    asserts.eq(good.findings, ())
