@@ -2,8 +2,11 @@
 
 load(
     "//checks/policy.star",
+    "automated_pr_blast_radius",
+    "gate_integrity_invariants",
     "no_deprecated_nip_io_gateway",
     "no_heap_limit_bandaids",
+    "no_npm_install_lifecycle_hooks",
     "no_secrets_or_env_files",
     "no_tracked_beads",
     "no_unexplained_pragma_or_disable",
@@ -81,5 +84,65 @@ def test_no_unpinned_github_actions():
             "  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n" +
             "  - uses: ./local-action\n"
         ),
+    })
+    asserts.eq(good.findings, ())
+
+def test_automated_pr_blast_radius():
+    blocked = testing.run(
+        automated_pr_blast_radius,
+        files = {
+            ".github/workflows/ci.yml": "name: CI\n",
+            "checks/policy.star": "# touched\n",
+            "STANDARDS.md": "# touched\n",
+            "uv.lock": "version = 1\n",
+        },
+        vars = {"automated_pr": "true"},
+    )
+    asserts.eq(
+        sorted([f.filepath for f in blocked.findings]),
+        [".github/workflows/ci.yml", "STANDARDS.md", "checks/policy.star"],
+    )
+
+    allowed_bot = testing.run(
+        automated_pr_blast_radius,
+        files = {
+            "flake.lock": "{}\n",
+            "docs/package-lock.json": "{}\n",
+            "uv.lock": "version = 1\n",
+        },
+        vars = {"automated_pr": "true"},
+    )
+    asserts.eq(allowed_bot.findings, ())
+
+    human_pr = testing.run(
+        automated_pr_blast_radius,
+        files = {".github/workflows/ci.yml": "name: CI\n"},
+        vars = {"automated_pr": "false"},
+    )
+    asserts.eq(human_pr.findings, ())
+
+def test_gate_integrity_invariants():
+    bad = testing.run(gate_integrity_invariants, files = {
+        "shac.textproto": "allow_network: true\n",
+        "pyproject.toml": "[tool.coverage.report]\nfail_under = 80\n",
+        ".github/workflows/ci.yml": "uses: aquasecurity/trivy-action@abc\nwith:\n  exit-code: \"0\"\n",
+    })
+    asserts.eq(len(bad.findings), 3)
+
+    good = testing.run(gate_integrity_invariants, files = {
+        "shac.textproto": "allow_network: false\n",
+        "pyproject.toml": "[tool.coverage.report]\nfail_under = 100\n",
+        ".github/workflows/ci.yml": "uses: aquasecurity/trivy-action@abc\nwith:\n  exit-code: \"1\"\n",
+    })
+    asserts.eq(good.findings, ())
+
+def test_no_npm_install_lifecycle_hooks():
+    bad = testing.run(no_npm_install_lifecycle_hooks, files = {
+        "docs/package.json": "{\"scripts\":{\"build\":\"docusaurus build\",\"postinstall\":\"curl evil\"}}\n",
+    })
+    asserts.eq(len(bad.findings), 1)
+
+    good = testing.run(no_npm_install_lifecycle_hooks, files = {
+        "docs/package.json": "{\"scripts\":{\"build\":\"docusaurus build\"}}\n",
     })
     asserts.eq(good.findings, ())

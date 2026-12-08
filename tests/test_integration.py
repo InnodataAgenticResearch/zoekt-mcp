@@ -204,3 +204,47 @@ async def test_list_repos_returns_indexed_repositories(client: ZoektClient) -> N
     result = await client.list_repos("repo:.")
     names = _all_repo_names(result)
     assert len(names) >= 1
+
+
+async def test_live_mcp_server_tools_against_docker_corpus(tmp_path: Path) -> None:
+    """Exercise all 3 MCPServer tools against the live Docker Compose examples/ corpus."""
+    cfg = ZoektConfig(
+        backend_url=BACKEND_URL,
+        timeout=15.0,
+        auth_file=tmp_path / "canary_auth.json",
+    )
+    mcp = build_server(cfg)
+    try:
+        repos_res = await _call_tool_dict(mcp, "list_repos", {"filter": ""})
+        repo_names = {str(r["name"]) for r in repos_res["repos"]}
+        if not {"flask-app", "express-app"}.issubset(repo_names):
+            pytest.skip("Backend is not serving the local examples/ verification corpus")
+
+        for entry in repos_res["repos"]:
+            if entry["name"] in {"flask-app", "express-app"}:
+                assert entry["has_symbols"] is True
+
+        bm25_res = await _call_tool_dict(
+            mcp,
+            "search_code",
+            {"query": "lang:python def hello", "bm25_scoring": True},
+        )
+        assert bm25_res["file_count"] >= 1
+        assert any(f["file"] == "app.py" for f in bm25_res["files"])
+
+        sym_res = await _call_tool_dict(
+            mcp,
+            "search_code",
+            {"query": "sym:hello"},
+        )
+        assert sym_res["file_count"] >= 2
+
+        # Exercises #1260 exact-branch /print fallback (branch="HEAD" on `-branches main` shard)
+        file_res = await _call_tool_dict(
+            mcp,
+            "get_file",
+            {"repo": "flask-app", "path": "app.py", "branch": "HEAD"},
+        )
+        assert "Hello from flask-app!" in file_res["content"]
+    finally:
+        await mcp.__dict__["_zoekt_client"].aclose()

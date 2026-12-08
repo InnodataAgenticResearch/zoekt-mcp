@@ -7,6 +7,10 @@
       url = "github:shac-project/shac/7cd3f482a04f0fa6c4432f00ca495b2cc4fb288e";
       flake = false;
     };
+    shac-mcp-src = {
+      url = "github:InnodataAgenticResearch/shac-mcp/9cc43fd2132b7a3e4320532300525c3107d32fde";
+      flake = false;
+    };
   };
 
   outputs =
@@ -14,6 +18,7 @@
       self,
       nixpkgs,
       shac-src,
+      shac-mcp-src,
     }:
     let
       inherit (nixpkgs) lib;
@@ -24,6 +29,13 @@
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       shacFor = pkgs: pkgs.callPackage ./nix/shac.nix { src = shac-src; };
+
+      shacMcpFor =
+        pkgs:
+        pkgs.callPackage "${shac-mcp-src}/nix/shac-mcp.nix" {
+          shac = shacFor pkgs;
+          toolPackages = [ pkgs.git ];
+        };
 
       zoektMcpFor =
         pkgs:
@@ -119,6 +131,7 @@
       devTools =
         pkgs: with pkgs; [
           (shacFor pkgs)
+          (shacMcpFor pkgs)
           (pythonFor pkgs)
           (zoektMcpFor pkgs)
           ruff
@@ -153,6 +166,7 @@
         default = zoektMcpFor pkgs;
         zoekt-mcp = zoektMcpFor pkgs;
         shac = shacFor pkgs;
+        shac-mcp = shacMcpFor pkgs;
         docs = docsFor pkgs;
       });
 
@@ -183,6 +197,18 @@
           '';
           shac-tests = ''
             shac test
+          '';
+          shac-mcp-smoke = ''
+            printf '%s\n%s\n' \
+              '{"jsonrpc":"2.0","id":1,"method":"initialize"}' \
+              '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"shac_list_rules","arguments":{}}}' \
+              | shac-mcp | python3 -c '
+            import json, sys
+            msgs = [json.loads(l) for l in sys.stdin if l.strip()]
+            payload = json.loads(msgs[-1]["result"]["content"][0]["text"])
+            assert not msgs[-1]["result"]["isError"], payload
+            assert payload["tested_rule_count"] >= 10, payload
+            '
           '';
           python-tests = ''
             pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py tests/test_fuzz_properties.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100

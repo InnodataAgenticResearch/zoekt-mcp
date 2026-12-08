@@ -87,6 +87,13 @@ jobs:
       - name: Run nix flake check
         run: nix flake check -L
 
+      - name: Enforce automated-PR blast-radius policy on bot branches
+        if: >-
+          startsWith(github.head_ref, 'renovate/') ||
+          startsWith(github.head_ref, 'auto/') ||
+          startsWith(github.head_ref, 'dependabot/')
+        run: nix develop -c shac check --var=automated_pr=true
+
   trivy-security-gate:
     name: Trivy Security Gate (vuln, secret, misconfig)
     runs-on: ubuntu-24.04

@@ -142,6 +142,77 @@ def no_unpinned_github_actions(ctx):
                     message = "GitHub Action '%s' must be pinned to a full 40-character commit SHA." % ref,
                 )
 
+_PROTECTED_AUTOMATED_PR_EXACT_PATHS = {
+    ".github/CODEOWNERS": True,
+    "SECURITY.md": True,
+    "STANDARDS.md": True,
+    "shac.star": True,
+    "shac.textproto": True,
+}
+
+def automated_pr_blast_radius(ctx):
+    """Block edits to workflows, governance, or Starlark policy files when `automated_pr=true`."""
+    if ctx.vars.get("automated_pr") != "true":
+        return
+    for path in ctx.scm.affected_files():
+        if (
+            path in _PROTECTED_AUTOMATED_PR_EXACT_PATHS or
+            path.startswith(".github/workflows/") or
+            path.startswith("checks/")
+        ):
+            ctx.emit.finding(
+                level = "error",
+                filepath = path,
+                message = "Automated PRs (automated_pr=true) must not modify protected workflow, governance, or policy file '%s'." % path,
+            )
+
+def gate_integrity_invariants(ctx):
+    """Block weakening of 100% coverage, Trivy hard-fail, or shac network isolation."""
+    st_shac = ctx.io.stat("shac.textproto")
+    if st_shac and st_shac.is_file:
+        shac_cfg = str(ctx.io.read_file("shac.textproto"))
+        if ctx.re.match(r"(?m)^\s*allow_network\s*:\s*true\b", shac_cfg):
+            ctx.emit.finding(
+                level = "error",
+                filepath = "shac.textproto",
+                message = "shac.textproto must keep `allow_network: false` to preserve hermetic sandbox isolation.",
+            )
+    st_py = ctx.io.stat("pyproject.toml")
+    if st_py and st_py.is_file:
+        pyproj = str(ctx.io.read_file("pyproject.toml"))
+        if not ctx.re.match(r"(?m)^\s*fail_under\s*=\s*100(\.0+)?\s*$", pyproj):
+            ctx.emit.finding(
+                level = "error",
+                filepath = "pyproject.toml",
+                message = "pyproject.toml must preserve `fail_under = 100` coverage floor.",
+            )
+    st_ci = ctx.io.stat(".github/workflows/ci.yml")
+    if st_ci and st_ci.is_file:
+        ci_yml = str(ctx.io.read_file(".github/workflows/ci.yml"))
+        if "trivy-action" in ci_yml and 'exit-code: "1"' not in ci_yml and "exit-code: '1'" not in ci_yml:
+            ctx.emit.finding(
+                level = "error",
+                filepath = ".github/workflows/ci.yml",
+                message = "Trivy security gate in .github/workflows/ci.yml must preserve `exit-code: \"1\"`.",
+            )
+
+def no_npm_install_lifecycle_hooks(ctx):
+    """Forbid arbitrary npm install/preinstall/postinstall lifecycle hooks in package.json manifests."""
+    for path in ctx.scm.affected_files():
+        if not path.endswith("package.json") or path.endswith("package-lock.json"):
+            continue
+        parsed = json.decode(str(ctx.io.read_file(path)))
+        scripts = parsed.get("scripts") if type(parsed) == "dict" else None
+        if type(scripts) != "dict":
+            continue
+        for forbidden in ("preinstall", "install", "postinstall", "prepublish"):
+            if forbidden in scripts:
+                ctx.emit.finding(
+                    level = "error",
+                    filepath = path,
+                    message = "Forbidden npm lifecycle script '%s' in %s." % (forbidden, path),
+                )
+
 def register_policy_checks():
     for impl in [
         no_secrets_or_env_files,
@@ -152,5 +223,8 @@ def register_policy_checks():
         no_deprecated_nip_io_gateway,
         standards_doc_required,
         no_unpinned_github_actions,
+        automated_pr_blast_radius,
+        gate_integrity_invariants,
+        no_npm_install_lifecycle_hooks,
     ]:
         shac.register_check(impl)
