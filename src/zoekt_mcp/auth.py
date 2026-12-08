@@ -114,6 +114,8 @@ def extract_foci_refresh_token(
             continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
             rt_map = data.get("RefreshToken")
             if isinstance(rt_map, dict):
                 for entry in rt_map.values():

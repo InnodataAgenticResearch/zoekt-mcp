@@ -57,7 +57,7 @@ def mypy_typecheck(ctx):
     if not files:
         return
     res = ctx.os.exec(
-        ["mypy", "--cache-dir=/dev/null", "--strict", "src", "tests/test_client_unit.py", "tests/test_server_shaping.py", "tests/test_integration.py"],
+        ["mypy", "--cache-dir=/dev/null", "--strict", "src", "tests/test_client_unit.py", "tests/test_server_shaping.py", "tests/test_integration.py", "tests/test_fuzz_properties.py"],
         ok_retcodes = [0, 1],
     ).wait()
     if res.retcode != 0:

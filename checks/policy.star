@@ -121,6 +121,27 @@ def no_deprecated_nip_io_gateway(ctx):
                     message = "Retired public Zoekt ingress IP (136.82.105.184) is forbidden; use https://code.innodata.studio.",
                 )
 
+def no_unpinned_github_actions(ctx):
+    """Every `uses:` in `.github/workflows/*.yml` must pin a full 40-character commit SHA."""
+    for path in ctx.scm.affected_files():
+        if not path.startswith(".github/workflows/") or not (path.endswith(".yml") or path.endswith(".yaml")):
+            continue
+        lines = str(ctx.io.read_file(path)).splitlines()
+        for idx, line in enumerate(lines, 1):
+            m = ctx.re.match(r"^\s*-?\s*uses:\s*([^\s#]+)", line)
+            if not m:
+                continue
+            ref = m.groups[1]
+            if ref.startswith("./"):
+                continue
+            if not ctx.re.match(r"^[^@]+@[0-9a-f]{40}$", ref):
+                ctx.emit.finding(
+                    level = "error",
+                    filepath = path,
+                    line = idx,
+                    message = "GitHub Action '%s' must be pinned to a full 40-character commit SHA." % ref,
+                )
+
 def register_policy_checks():
     for impl in [
         no_secrets_or_env_files,
@@ -130,5 +151,6 @@ def register_policy_checks():
         no_heap_limit_bandaids,
         no_deprecated_nip_io_gateway,
         standards_doc_required,
+        no_unpinned_github_actions,
     ]:
         shac.register_check(impl)

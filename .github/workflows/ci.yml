@@ -7,40 +7,104 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions: {}
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  nix-flake-check:
-    name: Nix Flake Check (shac, mypy --strict, pytest 2x random 100% cov, Docusaurus docs)
-    runs-on: ubuntu-latest
+  python:
+    name: python (${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
+        with:
+          enable-cache: true
+
+      - name: Sync SHA256-locked environment on Python ${{ matrix.python-version }}
+        run: |
+          uv python install "${{ matrix.python-version }}"
+          uv sync --frozen --python "${{ matrix.python-version }}"
+
+      - name: Format, lint, markdown, strict mypy, and 2x randomized 100%-coverage pytest
+        run: |
+          uv run --no-sync ruff format --check src tests
+          uv run --no-sync ruff check src tests
+          uv run --no-sync pymarkdown scan README.md RELEASING.md SECURITY.md STANDARDS.md deploy/README.md
+          uv run --no-sync mypy --cache-dir=/dev/null --strict src tests/test_client_unit.py tests/test_server_shaping.py tests/test_integration.py tests/test_fuzz_properties.py
+          uv run --no-sync pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py tests/test_fuzz_properties.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
+          uv run --no-sync pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py tests/test_fuzz_properties.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
+
+      - name: Non-Nix wheel build & MCPServer stdio handshake smoke test
+        run: |
+          uv build --wheel
+          uv run --no-sync python -c '
+          import asyncio, sys
+          from mcp import ClientSession
+          from mcp.client.stdio import StdioServerParameters, stdio_client
+
+          async def smoke() -> None:
+              params = StdioServerParameters(command=sys.executable, args=["-m", "zoekt_mcp"])
+              async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+                  init = await session.initialize()
+                  tools = await session.list_tools()
+                  assert init.server_info.name == "zoekt-mcp"
+                  assert {t.name for t in tools.tools} == {"search_code", "list_repos", "get_file"}
+
+          asyncio.run(smoke())
+          '
+
+  nix-flake-check:
+    name: Nix Flake Check (shac, mypy --strict, pytest 2x random 100% cov, Docusaurus docs)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Magic Nix Cache
-        uses: DeterminateSystems/magic-nix-cache-action@main
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
 
       - name: Run nix flake check
         run: nix flake check -L
 
   trivy-security-gate:
     name: Trivy Security Gate (vuln, secret, misconfig)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Run Trivy vulnerability, secret, and misconfiguration scanner
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           exit-code: "1"
           ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
           severity: CRITICAL,HIGH
           scanners: vuln,secret,misconfig

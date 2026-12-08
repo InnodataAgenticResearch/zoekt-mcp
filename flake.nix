@@ -57,6 +57,7 @@
         pkgs:
         pkgs.python3.withPackages (
           ps: with ps; [
+            hypothesis
             mcp
             httpx
             pydantic
@@ -184,8 +185,8 @@
             shac test
           '';
           python-tests = ''
-            pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
-            pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
+            pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py tests/test_fuzz_properties.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
+            pytest -p randomly tests/test_client_unit.py tests/test_server_shaping.py tests/test_fuzz_properties.py --cov=zoekt_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
           '';
         }
       );
