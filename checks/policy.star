@@ -213,6 +213,21 @@ def no_npm_install_lifecycle_hooks(ctx):
                     message = "Forbidden npm lifecycle script '%s' in %s." % (forbidden, path),
                 )
 
+def no_secrets_in_workflow_if_conditionals(ctx):
+    """Forbid `secrets.*` inside GitHub Actions `if:` expressions (rejected at workflow parse time)."""
+    for path in ctx.scm.affected_files():
+        if not path.startswith(".github/workflows/") or not (path.endswith(".yml") or path.endswith(".yaml")):
+            continue
+        lines = str(ctx.io.read_file(path)).splitlines()
+        for idx, line in enumerate(lines, 1):
+            if ctx.re.match(r"^\s*if:\s*.*\bsecrets\.[A-Za-z_]", line):
+                ctx.emit.finding(
+                    level = "error",
+                    filepath = path,
+                    line = idx,
+                    message = "GitHub Actions forbids `secrets.*` directly in `if:` conditionals; gate on `vars.*` or job `env:` instead.",
+                )
+
 def register_policy_checks():
     for impl in [
         no_secrets_or_env_files,
@@ -226,5 +241,6 @@ def register_policy_checks():
         automated_pr_blast_radius,
         gate_integrity_invariants,
         no_npm_install_lifecycle_hooks,
+        no_secrets_in_workflow_if_conditionals,
     ]:
         shac.register_check(impl)

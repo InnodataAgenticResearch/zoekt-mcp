@@ -7,6 +7,7 @@ load(
     "no_deprecated_nip_io_gateway",
     "no_heap_limit_bandaids",
     "no_npm_install_lifecycle_hooks",
+    "no_secrets_in_workflow_if_conditionals",
     "no_secrets_or_env_files",
     "no_tracked_beads",
     "no_unexplained_pragma_or_disable",
@@ -144,5 +145,16 @@ def test_no_npm_install_lifecycle_hooks():
 
     good = testing.run(no_npm_install_lifecycle_hooks, files = {
         "docs/package.json": "{\"scripts\":{\"build\":\"docusaurus build\"}}\n",
+    })
+    asserts.eq(good.findings, ())
+
+def test_no_secrets_in_workflow_if_conditionals():
+    bad = testing.run(no_secrets_in_workflow_if_conditionals, files = {
+        ".github/workflows/renovate.yml": "steps:\n  - if: vars.APP_ID != '' && secrets.APP_KEY != ''\n",
+    })
+    asserts.eq(len(bad.findings), 1)
+
+    good = testing.run(no_secrets_in_workflow_if_conditionals, files = {
+        ".github/workflows/renovate.yml": "steps:\n  - if: vars.APP_ID != ''\n",
     })
     asserts.eq(good.findings, ())
