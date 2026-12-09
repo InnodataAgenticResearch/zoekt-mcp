@@ -144,6 +144,7 @@ def no_unpinned_github_actions(ctx):
 
 _PROTECTED_AUTOMATED_PR_EXACT_PATHS = {
     ".github/CODEOWNERS": True,
+    "AGENTS.md": True,
     "SECURITY.md": True,
     "STANDARDS.md": True,
     "shac.star": True,
@@ -213,6 +214,21 @@ def no_npm_install_lifecycle_hooks(ctx):
                     message = "Forbidden npm lifecycle script '%s' in %s." % (forbidden, path),
                 )
 
+def no_shell_true(ctx):
+    """Forbid `shell=True` in subprocess execution under `src/`."""
+    for path in ctx.scm.affected_files():
+        if not path.startswith("src/") or not path.endswith(".py"):
+            continue
+        lines = str(ctx.io.read_file(path)).splitlines()
+        for idx, line in enumerate(lines, 1):
+            if ctx.re.match(r".*\bshell\s*=\s*True\b.*", line):
+                ctx.emit.finding(
+                    level = "error",
+                    filepath = path,
+                    line = idx,
+                    message = "Never invoke subprocess with shell=True; pass explicit argument lists.",
+                )
+
 def no_secrets_in_workflow_if_conditionals(ctx):
     """Forbid `secrets.*` inside GitHub Actions `if:` expressions (rejected at workflow parse time)."""
     for path in ctx.scm.affected_files():
@@ -234,6 +250,7 @@ def register_policy_checks():
         no_tracked_beads,
         no_unexplained_pragma_or_disable,
         no_unittest_mock_in_tests,
+        no_shell_true,
         no_heap_limit_bandaids,
         no_deprecated_nip_io_gateway,
         standards_doc_required,
