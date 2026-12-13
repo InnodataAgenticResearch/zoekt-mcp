@@ -76,6 +76,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Install Nix
@@ -92,7 +93,9 @@ jobs:
           startsWith(github.head_ref, 'renovate/') ||
           startsWith(github.head_ref, 'auto/') ||
           startsWith(github.head_ref, 'dependabot/')
-        run: nix develop -c shac check --var=automated_pr=true
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          nix develop -c shac check --diff-base=origin/main --no-untracked --var=automated_pr=true
 
   trivy-security-gate:
     name: Trivy Security Gate (vuln, secret, misconfig)

@@ -1,0 +1,45 @@
+name: Runtime Docs Sync Audit
+
+on:
+  schedule:
+    - cron: "45 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  runtime-docs-drift:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+
+      - name: Verify AGENTS.md matches live Starlark runtime capabilities via shac-mcp
+        run: |
+          set -euo pipefail
+          if [[ ! -f AGENTS.md ]]; then
+            echo "AGENTS.md not yet landed on branch; skipping drift check."
+            exit 0
+          fi
+          SHAC_MCP_OUT="$(nix build .#shac-mcp --no-link --print-out-paths)"
+          RESP="$(printf '%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"shac_sync_docs","arguments":{"agents_file":"AGENTS.md","check_only":true}}}' \
+            | "${SHAC_MCP_OUT}/bin/shac-mcp")"
+          printf '%s\n' "${RESP}" | python3 -c '
+          import json, sys
+          lines = [json.loads(l) for l in sys.stdin if l.strip()]
+          res = lines[-1]["result"]
+          payload = json.loads(res["content"][0]["text"])
+          if res.get("isError") or not payload.get("ok"):
+              print(json.dumps(payload, indent=2), file=sys.stderr)
+              sys.exit(1)
+          print("Runtime capability map verified clean:", payload["unchanged_files"])
+          '

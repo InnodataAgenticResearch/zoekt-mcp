@@ -26,34 +26,34 @@
     "shac-mcp-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796692046,
-        "narHash": "sha256-U63CVXyVWointAfLTgREAVoo8KScm1whCTVIe9mEo8A=",
+        "lastModified": 1796999012,
+        "narHash": "sha256-BKOiUHfir3oPGwYeu43mM3CsPNPVW9edekh+gHSqCXY=",
         "owner": "InnodataAgenticResearch",
         "repo": "shac-mcp",
-        "rev": "9cc43fd2132b7a3e4320532300525c3107d32fde",
+        "rev": "821834a06d1654d42df21b23d2d7d3d3d19133c3",
         "type": "github"
       },
       "original": {
         "owner": "InnodataAgenticResearch",
         "repo": "shac-mcp",
-        "rev": "9cc43fd2132b7a3e4320532300525c3107d32fde",
+        "rev": "821834a06d1654d42df21b23d2d7d3d3d19133c3",
         "type": "github"
       }
     },
     "shac-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796080730,
-        "narHash": "sha256-0FgvPnCl7lgrOOrz/mCuMHw/NkWBZVWD+4j5BoEAdWg=",
+        "lastModified": 1797011260,
+        "narHash": "sha256-RItu4ueUGRkJ6ZiCdPM7+ZOm/QHdErZIrCJOlh5kcTE=",
         "owner": "shac-project",
         "repo": "shac",
-        "rev": "7cd3f482a04f0fa6c4432f00ca495b2cc4fb288e",
+        "rev": "264e52d393bf477dc1fba200a532efc34887e20f",
         "type": "github"
       },
       "original": {
         "owner": "shac-project",
         "repo": "shac",
-        "rev": "7cd3f482a04f0fa6c4432f00ca495b2cc4fb288e",
+        "rev": "264e52d393bf477dc1fba200a532efc34887e20f",
         "type": "github"
       }
     }
