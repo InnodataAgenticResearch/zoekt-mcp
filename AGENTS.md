@@ -47,3 +47,34 @@ just check
 ```
 
 Both execute `shac test`, `shac check --all`, `shac-mcp-smoke`, `ruff`, `mypy --strict`, 2x randomized 100%-coverage `pytest`, and the hermetic Docusaurus 3 docs build.
+
+<!-- BEGIN SHAC_RUNTIME_MAP -->
+
+## Runtime Capability Map
+
+- **Minimum `shac` version (`shac.textproto`):** `0.1.64` (`allow_network: false`)
+- **Declared runtime `vars`:** `automated_pr`
+- **Passthrough environment:** `NIX_STORE`
+- **Registered Starlark checks:** 17 total (13 unit-tested in `checks/*_test.star`)
+
+| Check | Source | Tested | Summary |
+| --- | --- | --- | --- |
+| `_rel` | `shac.star` | no | Return path relative to the repository root. |
+| `ruff_format` | `shac.star` | no | Enforce Python formatting with ruff format. |
+| `ruff_lint` | `shac.star` | no | Enforce Python lint rules with ruff check. |
+| `mypy_typecheck` | `shac.star` | no | Enforce strict Python type checking with mypy. |
+| `no_secrets_or_env_files` | `checks/policy.star` | yes | Ensure no live secrets, credentials, or .env files are tracked in git. |
+| `no_tracked_beads` | `checks/policy.star` | yes | Beads are local-only and must never be committed. |
+| `no_unexplained_pragma_or_disable` | `checks/policy.star` | yes | Every inline exclusion (`# pragma: no cover - reason`) requires a reason comment on the same line (STANDARDS.md). |
+| `no_unittest_mock_in_tests` | `checks/policy.star` | yes | Tests must use pure dependency injection and fakes, never unittest.mock (STANDARDS.md Section 1). |
+| `no_heap_limit_bandaids` | `checks/policy.star` | yes | No `--max-old-space-size` workarounds in code or service units (STANDARDS.md). |
+| `standards_doc_required` | `checks/policy.star` | yes | Enforce presence and section completeness of STANDARDS.md. |
+| `no_deprecated_nip_io_gateway` | `checks/policy.star` | yes | Forbid retired legacy nip.io GKE Ingress endpoints; use `https://code.innodata.studio`. |
+| `no_unpinned_github_actions` | `checks/policy.star` | yes | Every `uses:` in `.github/workflows/*.yml` must pin a full 40-character commit SHA. |
+| `automated_pr_blast_radius` | `checks/policy.star` | yes | Block edits to workflows, governance, or Starlark policy files when `automated_pr=true`. |
+| `gate_integrity_invariants` | `checks/policy.star` | yes | Block weakening of 100% coverage, Trivy hard-fail, or shac network isolation. |
+| `no_npm_install_lifecycle_hooks` | `checks/policy.star` | yes | Forbid arbitrary npm install/preinstall/postinstall lifecycle hooks in package.json manifests. |
+| `no_shell_true` | `checks/policy.star` | yes | Forbid `shell=True` in subprocess execution under `src/`. |
+| `no_secrets_in_workflow_if_conditionals` | `checks/policy.star` | yes | Forbid `secrets.*` inside GitHub Actions `if:` expressions (rejected at workflow parse time). |
+
+<!-- END SHAC_RUNTIME_MAP -->

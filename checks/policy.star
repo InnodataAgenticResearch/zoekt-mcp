@@ -107,7 +107,7 @@ def standards_doc_required(ctx):
             )
 
 def no_deprecated_nip_io_gateway(ctx):
-    """Forbid retired public GKE Ingress IP (136.82.105.184.nip.io); use https://code.innodata.studio."""
+    """Forbid retired legacy nip.io GKE Ingress endpoints; use `https://code.innodata.studio`."""
     for path in ctx.scm.all_files(include_symlinks = True):
         if path.startswith("checks/"):
             continue
