@@ -4,11 +4,11 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
     shac-src = {
-      url = "github:shac-project/shac/7cd3f482a04f0fa6c4432f00ca495b2cc4fb288e";
+      url = "github:shac-project/shac/264e52d393bf477dc1fba200a532efc34887e20f";
       flake = false;
     };
     shac-mcp-src = {
-      url = "github:InnodataAgenticResearch/shac-mcp/9cc43fd2132b7a3e4320532300525c3107d32fde";
+      url = "github:InnodataAgenticResearch/shac-mcp/821834a06d1654d42df21b23d2d7d3d3d19133c3";
       flake = false;
     };
   };
