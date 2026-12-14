@@ -9,6 +9,7 @@ load(
     "no_npm_install_lifecycle_hooks",
     "no_secrets_in_workflow_if_conditionals",
     "no_secrets_or_env_files",
+    "no_shell_true",
     "no_tracked_beads",
     "no_unexplained_pragma_or_disable",
     "no_unittest_mock_in_tests",
@@ -93,6 +94,7 @@ def test_automated_pr_blast_radius():
         automated_pr_blast_radius,
         files = {
             ".github/workflows/ci.yml": "name: CI\n",
+            "AGENTS.md": "# touched\n",
             "checks/policy.star": "# touched\n",
             "STANDARDS.md": "# touched\n",
             "uv.lock": "version = 1\n",
@@ -101,7 +103,7 @@ def test_automated_pr_blast_radius():
     )
     asserts.eq(
         sorted([f.filepath for f in blocked.findings]),
-        [".github/workflows/ci.yml", "STANDARDS.md", "checks/policy.star"],
+        [".github/workflows/ci.yml", "AGENTS.md", "STANDARDS.md", "checks/policy.star"],
     )
 
     allowed_bot = testing.run(
@@ -159,5 +161,16 @@ def test_no_secrets_in_workflow_if_conditionals():
 
     good = testing.run(no_secrets_in_workflow_if_conditionals, files = {
         ".github/workflows/renovate.yml": "steps:\n  - if: vars.APP_ID != ''\n",
+    })
+    asserts.eq(good.findings, ())
+
+def test_no_shell_true():
+    bad = testing.run(no_shell_true, files = {
+        "src/zoekt_mcp/bad.py": "subprocess.run(cmd, shell=True)\n",
+    })
+    asserts.eq(len(bad.findings), 1)
+
+    good = testing.run(no_shell_true, files = {
+        "src/zoekt_mcp/good.py": "subprocess.run(cmd, check=False)\n",
     })
     asserts.eq(good.findings, ())

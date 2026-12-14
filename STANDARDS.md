@@ -1,7 +1,8 @@
 # Engineering standards for agentic engineers
 
-These apply to every repo you (human or agent) write or change. They are loaded into
-every Hermes session. Source of truth: `STANDARDS.md` in github.com/InnodataIsraelResearchTeam/makor.
+These apply to every repo you (human or agent) write or change. Source of truth:
+[`OSS_STANDARDS.md`](https://github.com/InnodataAgenticResearch/.github/blob/main/OSS_STANDARDS.md)
+in `InnodataAgenticResearch/.github` (paired with `AGENTS.md`).
 
 ## 1. Tests: near-100% deterministic coverage
 
