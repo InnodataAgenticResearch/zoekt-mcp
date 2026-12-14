@@ -27,7 +27,7 @@
     "globals": "17.15.0"
   },
   "overrides": {
-    "cross-spawn": "^7.1.2",
+    "cross-spawn": "^8.0.0",
     "minimatch": "^11.0.11",
     "serialize-javascript": "^7.1.5",
     "tinypool": "^2.2.0",
