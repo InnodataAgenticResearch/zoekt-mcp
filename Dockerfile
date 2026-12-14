@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 #
 # zoekt-mcp container image.
 #
@@ -30,7 +30,7 @@
 # uv is only needed at build time — it resolves against uv.lock and
 # produces a wheel we can drop into a minimal runtime image.
 # ---------------------------------------------------------------------
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58 AS builder
 
 WORKDIR /build
 
@@ -52,7 +52,7 @@ RUN uv build --wheel --out-dir /build/dist
 # shell in place for `docker exec` debugging. MCP servers run over
 # stdio, so there's no port to health-check.
 # ---------------------------------------------------------------------
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc
 
 # OCI labels for ghcr.io package metadata. source / description get
 # overridden by docker/metadata-action at release time, but the

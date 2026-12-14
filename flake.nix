@@ -2,13 +2,13 @@
   description = "zoekt-mcp: M365-Authenticated Sourcegraph Zoekt MCP Server";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
+    nixpkgs.url = "github:NixOS/nixpkgs/9f4312b03590c8e9c83c80b142c9ec942586361d";
     shac-src = {
       url = "github:shac-project/shac/264e52d393bf477dc1fba200a532efc34887e20f";
       flake = false;
     };
     shac-mcp-src = {
-      url = "github:InnodataAgenticResearch/shac-mcp/821834a06d1654d42df21b23d2d7d3d3d19133c3";
+      url = "github:InnodataAgenticResearch/shac-mcp/91538551dbd0b6d03ed440a2892286f563f91d8e";
       flake = false;
     };
   };
@@ -98,7 +98,7 @@
           npmRoot = "docs";
           npmDeps = pkgs.fetchNpmDeps {
             src = ./docs;
-            hash = "sha256-X2Zm1kVzN+q2LHeY+37tJaPv+XsNUVEz4lVGgovH3x0=";
+            hash = "sha256-vMHFIsHFB9EYT0AVr/SdQw8y9veiJj7nXEoDAEvdzqY=";
           };
           nativeBuildInputs = [
             pkgs.nodejs_22

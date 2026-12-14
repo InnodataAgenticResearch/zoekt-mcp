@@ -49,7 +49,7 @@ services:
     # `universal-ctags` on $PATH. The integration tests under
     # tests/test_integration.py assert this end-to-end via `sym:`
     # queries and the per-repo `HasSymbols` flag.
-    image: sourcegraph/zoekt-indexserver:latest
+    image: sourcegraph/zoekt-indexserver:latest@sha256:0ab695c0c0fb48fa52802b17829d808c2840545a6d0f8b1db8486e6480f16c4f
     container_name: zoekt-mcp-indexer
     restart: "no"
     # NOTE: docker compose interpolates $VAR / ${VAR} in YAML strings
@@ -109,7 +109,7 @@ services:
       - zoekt-index:/data
 
   zoekt-webserver:
-    image: sourcegraph/zoekt-webserver:latest
+    image: sourcegraph/zoekt-webserver:latest@sha256:34c77a62bcafc41ce3ee193e44f42aa84690d9ec51b953e7efae4dfdfae80aff
     container_name: zoekt-mcp-webserver
     restart: unless-stopped
     # The image's entrypoint is `tini --`, so the command has to start
