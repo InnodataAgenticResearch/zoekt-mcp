@@ -2,17 +2,17 @@
   "nodes": {
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797280672,
-        "narHash": "sha256-UVhY1gF94M79PePfv/GatFixC6gdtgoRq2RLcDazS0U=",
+        "lastModified": 1797284058,
+        "narHash": "sha256-vY4ttypPnmImQIl2VwB8EJIWf2h7sJ9hzm5MccvIJKg=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "450337b8588b8250de764160766b2081aae7b34d",
+        "rev": "d8d9f0825e5ebf02e056243fb16a4d0f2e02a446",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "450337b8588b8250de764160766b2081aae7b34d",
+        "rev": "d8d9f0825e5ebf02e056243fb16a4d0f2e02a446",
         "type": "github"
       }
     },
@@ -43,17 +43,17 @@
     "shac-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797011260,
-        "narHash": "sha256-RItu4ueUGRkJ6ZiCdPM7+ZOm/QHdErZIrCJOlh5kcTE=",
+        "lastModified": 1797282548,
+        "narHash": "sha256-Sw7LKIW0jWsKmiUYw/MFFCefKc1M9UAHzIIW1suGd4g=",
         "owner": "shac-project",
         "repo": "shac",
-        "rev": "264e52d393bf477dc1fba200a532efc34887e20f",
+        "rev": "2286d33d7ddbfe2f6901ac6c9b8a2760fbe66e9c",
         "type": "github"
       },
       "original": {
         "owner": "shac-project",
         "repo": "shac",
-        "rev": "264e52d393bf477dc1fba200a532efc34887e20f",
+        "rev": "2286d33d7ddbfe2f6901ac6c9b8a2760fbe66e9c",
         "type": "github"
       }
     }
