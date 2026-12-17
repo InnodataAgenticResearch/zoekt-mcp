@@ -2,17 +2,17 @@
   "nodes": {
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797529631,
-        "narHash": "sha256-Mr2SwVI0S0E2+/Q4Tt4O8DdlV1SHus0eTEes1PLVZ5I=",
+        "lastModified": 1797531159,
+        "narHash": "sha256-OpiSaXkvE1005zps5DyZYb47SwasWUwvXE6B8y0Wrug=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1bd05a13046e7b6a70433b97234ab61b7066b152",
+        "rev": "4211f43709f330960d4c9a198436f2499671a5c7",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1bd05a13046e7b6a70433b97234ab61b7066b152",
+        "rev": "4211f43709f330960d4c9a198436f2499671a5c7",
         "type": "github"
       }
     },
@@ -26,17 +26,17 @@
     "shac-mcp-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797487422,
-        "narHash": "sha256-3pjdCJ8gsV0JEjzO9YuB6JR6aJB7fiTfH37DdC8nCJA=",
+        "lastModified": 1797530628,
+        "narHash": "sha256-9B3Ae47hsuJrE95EWoL9atZxHfpTouxRBvO1n73sHhs=",
         "owner": "InnodataAgenticResearch",
         "repo": "shac-mcp",
-        "rev": "f06c9ffa1f4477a3c3c9c6e9578222a8e771c017",
+        "rev": "69f331547e1ef979817f529d0b181e34c53197f2",
         "type": "github"
       },
       "original": {
         "owner": "InnodataAgenticResearch",
         "repo": "shac-mcp",
-        "rev": "f06c9ffa1f4477a3c3c9c6e9578222a8e771c017",
+        "rev": "69f331547e1ef979817f529d0b181e34c53197f2",
         "type": "github"
       }
     },
