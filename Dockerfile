@@ -52,7 +52,7 @@ RUN uv build --wheel --out-dir /build/dist
 # shell in place for `docker exec` debugging. MCP servers run over
 # stdio, so there's no port to health-check.
 # ---------------------------------------------------------------------
-FROM python:3.15-slim-bookworm@sha256:d428c3e1e6af4165a84ceffa5ba351be8a15d54566dfc254aea8a94f50378aed
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017
 
 # OCI labels for ghcr.io package metadata. source / description get
 # overridden by docker/metadata-action at release time, but the
