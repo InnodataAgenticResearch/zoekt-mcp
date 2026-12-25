@@ -2,7 +2,7 @@
   description = "zoekt-mcp: M365-Authenticated Sourcegraph Zoekt MCP Server";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/068b83c6f326251b78937a823fc438e0da81ede9";
+    nixpkgs.url = "github:NixOS/nixpkgs/5470dd841e505d2b8eeac50f4e56da95f4b5a2bd";
     shac-src = {
       url = "github:shac-project/shac/b5425ed5d14244b33a4c052108cb238f69d12010";
       flake = false;
