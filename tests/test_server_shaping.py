@@ -380,9 +380,15 @@ async def test_upstream_zoekt_shaping_skipped_stats_subrepos_and_bm25_tool(
 def test_renovate_docs_lockfile_and_ci_security_invariants() -> None:
     live_root = Path(__file__).resolve().parents[1]
 
+    flake_nix = (live_root / "flake.nix").read_text(encoding="utf-8")
+    assert 'nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' in flake_nix
+
     renovate_cfg = json.loads((live_root / "renovate.json").read_text(encoding="utf-8"))
     assert renovate_cfg["schedule"] == ["before 5am on monday"]
     assert renovate_cfg["prHourlyLimit"] == 2
+    assert renovate_cfg["minimumReleaseAge"] == "2 days"
+    assert renovate_cfg["skipArtifactsUpdate"] is True
+    assert renovate_cfg["lockFileMaintenance"]["skipArtifactsUpdate"] is False
     gha_rules = [
         r
         for r in renovate_cfg["packageRules"]
