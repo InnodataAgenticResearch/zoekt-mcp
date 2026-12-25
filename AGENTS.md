@@ -55,7 +55,7 @@ Both execute `shac test`, `shac check --all`, `shac-mcp-smoke`, `ruff`, `mypy --
 - **Minimum `shac` version (`shac.textproto`):** `0.1.64` (`allow_network: false`)
 - **Declared runtime `vars`:** `automated_pr`
 - **Passthrough environment:** `NIX_STORE`
-- **Registered Starlark checks:** 17 total (13 unit-tested in `checks/*_test.star`)
+- **Registered Starlark checks:** 19 total (15 unit-tested in `checks/*_test.star`)
 
 | Check | Source | Tested | Summary |
 | --- | --- | --- | --- |
@@ -76,5 +76,7 @@ Both execute `shac test`, `shac check --all`, `shac-mcp-smoke`, `ruff`, `mypy --
 | `no_npm_install_lifecycle_hooks` | `checks/policy.star` | yes | Forbid arbitrary npm install/preinstall/postinstall lifecycle hooks in package.json manifests. |
 | `no_shell_true` | `checks/policy.star` | yes | Forbid `shell=True` in subprocess execution under `src/`. |
 | `no_secrets_in_workflow_if_conditionals` | `checks/policy.star` | yes | Forbid `secrets.*` inside GitHub Actions `if:` expressions (rejected at workflow parse time). |
+| `no_unpinned_workflow_flake_refs` | `checks/policy.star` | yes | Every `github:<owner>/<repo>` Nix flake reference in `.github/workflows/*.yml` must pin a 40-char SHA. |
+| `no_internal_tracker_refs` | `checks/policy.star` | yes | Forbid internal Linear or Beads tracker IDs in public repo files. |
 
 <!-- END SHAC_RUNTIME_MAP -->

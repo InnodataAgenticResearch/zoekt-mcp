@@ -402,6 +402,10 @@ def test_renovate_docs_lockfile_and_ci_security_invariants() -> None:
     renovate_wf = (live_root / ".github" / "workflows" / "renovate.yml").read_text(encoding="utf-8")
     assert "schedule:" not in renovate_wf
     assert "workflow_dispatch:" in renovate_wf
+    assert (
+        "InnodataAgenticResearch/.github/.github/workflows/reusable-renovate-nix.yml@"
+        in renovate_wf
+    )
 
     dependabot_yml = (live_root / ".github" / "dependabot.yml").read_text(encoding="utf-8")
     assert dependabot_yml.count("open-pull-requests-limit: 0") == 3
@@ -425,7 +429,10 @@ def test_renovate_docs_lockfile_and_ci_security_invariants() -> None:
         "InnodataAgenticResearch/.github/.github/workflows/reusable-shac-automerge.yml@"
         in automerge_wf
     )
-    assert "checks_healthy" in automerge_wf
+    assert (
+        "InnodataAgenticResearch/.github/.github/workflows/reusable-automerge-queue.yml@"
+        in automerge_wf
+    )
 
     docs_pkg = json.loads((live_root / "docs" / "package.json").read_text(encoding="utf-8"))
     assert "css-what" in docs_pkg.get("overrides", {})
