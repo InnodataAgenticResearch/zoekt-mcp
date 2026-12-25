@@ -1,13 +1,12 @@
-name: Nightly Renovate
+name: Manual Renovate Dispatch
 
 on:
-  schedule:
-    - cron: "30 3 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Renovate dryRun mode ('full', 'lookup', or '' for live PRs)"
         required: false
+        type: string
         default: ""
 
 permissions: {}
@@ -18,7 +17,7 @@ concurrency:
 
 jobs:
   renovate:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -29,7 +28,7 @@ jobs:
       - name: Mint Updater GitHub App token (when UPDATER_APP_ID is configured)
         id: app_token
         if: vars.UPDATER_APP_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.UPDATER_APP_ID }}
           private-key: ${{ secrets.UPDATER_APP_PRIVATE_KEY }}
@@ -49,18 +48,16 @@ jobs:
           echo "::add-mask::${TOKEN}"
           echo "token=${TOKEN}" >> "${GITHUB_OUTPUT}"
 
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
 
       - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
-
-      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
-        with:
-          enable-cache: true
 
       - name: Run self-hosted Renovate on Nix+uv host with shac-mcp post-upgrade gate
         env:
           LOG_LEVEL: info
-          NIX_CONFIG: "experimental-features = nix-command flakes"
           RENOVATE_TOKEN: ${{ steps.auth.outputs.token }}
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ALLOWED_COMMANDS: '["^bash scripts/renovate_post_upgrade\\.sh$"]'
@@ -70,4 +67,4 @@ jobs:
           if [[ -n "${DRY_RUN_INPUT}" ]]; then
             export RENOVATE_DRY_RUN="${DRY_RUN_INPUT}"
           fi
-          nix shell --inputs-from . nixpkgs#renovate nixpkgs#nodejs_22 nixpkgs#git -c renovate
+          nix shell --inputs-from . nixpkgs#renovate nixpkgs#nodejs_22 nixpkgs#uv nixpkgs#git -c renovate

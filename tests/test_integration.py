@@ -108,7 +108,7 @@ async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Pat
     who_unauth = httpx.get(f"{BACKEND_URL.rstrip('/')}/_auth/whoami", timeout=5.0)
     content_type = who_unauth.headers.get("content-type", "").lower()
     if who_unauth.status_code == 404 or "application/json" not in content_type:
-        pytest.skip("Backend is a bare zoekt-webserver without M365 Auth Gate (INN-615)")
+        pytest.skip("Backend is a bare zoekt-webserver without M365 Auth Gate")
 
     # 1. Unauthenticated client must be rejected with 401 on list_repos, search, and get_file
     async with ZoektClient(BACKEND_URL, auth_token=None) as unauth_client:
@@ -126,7 +126,7 @@ async def test_live_unauthenticated_gateway_rejection_and_m365_e2e(tmp_path: Pat
 
     # 2. Authenticate via `_run_login` (`zoekt-mcp login`) using FOCI refresh token
     if extract_foci_refresh_token() is None:
-        pytest.skip("No local M365 FOCI refresh token cache available for live login E2E (INN-615)")
+        pytest.skip("No local M365 FOCI refresh token cache available for live login E2E")
 
     auth_file = tmp_path / "e2e_auth.json"
     login_cfg = load_config(["login", "--zoekt-url", BACKEND_URL, "--auth-file", str(auth_file)])
