@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from pathlib import Path
 from typing import Any
 
@@ -374,3 +375,66 @@ async def test_upstream_zoekt_shaping_skipped_stats_subrepos_and_bm25_tool(
             },
         )
     assert b'"UseBM25Scoring":true' in search_route.calls.last.request.content
+
+
+def test_renovate_docs_lockfile_and_ci_security_invariants() -> None:
+    live_root = Path(__file__).resolve().parents[1]
+
+    flake_nix = (live_root / "flake.nix").read_text(encoding="utf-8")
+    assert 'nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' in flake_nix
+
+    renovate_cfg = json.loads((live_root / "renovate.json").read_text(encoding="utf-8"))
+    assert renovate_cfg["schedule"] == ["before 5am on monday"]
+    assert renovate_cfg["prHourlyLimit"] == 2
+    assert renovate_cfg["minimumReleaseAge"] == "2 days"
+    assert renovate_cfg["skipArtifactsUpdate"] is True
+    assert renovate_cfg["lockFileMaintenance"]["skipArtifactsUpdate"] is False
+    gha_rules = [
+        r
+        for r in renovate_cfg["packageRules"]
+        if r.get("matchManagers") == ["github-actions"]
+        and r.get("enabled") is True
+        and r.get("groupName") == "github-actions"
+        and r.get("automerge") is False
+    ]
+    assert len(gha_rules) == 1
+
+    renovate_wf = (live_root / ".github" / "workflows" / "renovate.yml").read_text(encoding="utf-8")
+    assert "schedule:" not in renovate_wf
+    assert "workflow_dispatch:" in renovate_wf
+
+    dependabot_yml = (live_root / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    assert dependabot_yml.count("open-pull-requests-limit: 0") == 3
+
+    codeql_wf = (live_root / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
+    assert "915412ff" not in codeql_wf
+    assert "536ab0cf61cdc964bbc218ac93b5274e7c297b2c" in codeql_wf
+
+    scorecard_wf = (live_root / ".github" / "workflows" / "scorecard.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "97e0a36" not in scorecard_wf
+
+    ci_wf = (live_root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "--var=automated_pr=true" not in ci_wf
+
+    automerge_wf = (live_root / ".github" / "workflows" / "automerge-review.yml").read_text(
+        encoding="utf-8"
+    )
+    assert (
+        "InnodataAgenticResearch/.github/.github/workflows/reusable-shac-automerge.yml@"
+        in automerge_wf
+    )
+    assert "checks_healthy" in automerge_wf
+
+    docs_pkg = json.loads((live_root / "docs" / "package.json").read_text(encoding="utf-8"))
+    assert "css-what" in docs_pkg.get("overrides", {})
+    assert "uuid" in docs_pkg.get("overrides", {})
+    docs_lock = json.loads((live_root / "docs" / "package-lock.json").read_text(encoding="utf-8"))
+    for pkg_key, pkg_meta in docs_lock.get("packages", {}).items():
+        if pkg_key.endswith("node_modules/css-what"):
+            ver_tuple = tuple(int(part) for part in pkg_meta["version"].split(".")[:3])
+            assert ver_tuple >= (8, 1, 0), (pkg_key, pkg_meta["version"])
+        elif pkg_key.endswith("node_modules/uuid"):
+            ver_tuple = tuple(int(part) for part in pkg_meta["version"].split(".")[:3])
+            assert ver_tuple >= (11, 1, 1), (pkg_key, pkg_meta["version"])

@@ -47,6 +47,11 @@ PY
   fi
 fi
 
+# Refresh docs/package-lock.json when docs/package.json changes (skipArtifactsUpdate=true delegates lock updates here)
+if ! git diff --quiet -- docs/package.json; then
+  (cd docs && nix develop .. -c npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+fi
+
 # Recompute docs npmDeps.hash in flake.nix when docs/package-lock.json changes
 if ! nix build .#docs --no-link >/dev/null 2>"${ERR_LOG}"; then
   python3 - <<'PY'
