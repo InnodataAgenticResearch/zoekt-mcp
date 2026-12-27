@@ -8,7 +8,7 @@
       flake = false;
     };
     shac-mcp-src = {
-      url = "github:InnodataAgenticResearch/shac-mcp/16242a8bcc7017c55e1f2bdb73002a646172e805";
+      url = "github:InnodataAgenticResearch/shac-mcp/815c06fe74110f99433f76c470e65cd87d945bb0";
       flake = false;
     };
   };
