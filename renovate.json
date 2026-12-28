@@ -1,5 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "forkProcessing": "enabled",
   "extends": [
     "config:best-practices",
     "helpers:pinGitHubActionDigests"
@@ -123,6 +124,7 @@
     "commands": [
       "bash scripts/renovate_post_upgrade.sh"
     ],
+    "dataFileTemplate": "{{{branchName}}}",
     "fileFilters": [
       "flake.nix",
       "flake.lock",

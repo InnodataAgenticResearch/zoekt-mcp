@@ -5,7 +5,9 @@
 #    Go vendorHash in nix/shac.nix if needed.
 # 2. Recomputes docs npmDeps.hash in flake.nix when docs/package-lock.json changes.
 # 3. Refreshes uv.lock when pyproject.toml updates.
-# 4. Validates candidate Nix builds and enforces shac test + diff-scoped automated_pr=true checks.
+# 4. Validates candidate Nix builds and enforces shac test, shac check --all, and fail-closed
+#    automated_pr=true blast-radius checks (exempting pure .github/workflows/*.yml updates only
+#    on human-reviewed renovate/github-actions* and renovate/major-* branches).
 
 set -euo pipefail
 
@@ -102,6 +104,60 @@ if ! git diff --quiet -- pyproject.toml && command -v uv >/dev/null 2>&1; then
 fi
 
 nix build .#zoekt-mcp .#shac-mcp --no-link >/dev/null
+
+# Fail-closed automated-PR blast-radius gate:
+# Renovate executes postUpgradeTasks while HEAD is checked out on baseBranch (main) and supplies
+# {{{branchName}}} via RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE (configured in renovate.json).
+# .github/workflows/automerge-review.yml excludes renovate/github-actions* and renovate/major-* from
+# auto-merge so those PRs require human review, while gating all auto-merged renovate/* branches with
+# --var=automated_pr=true. Skip --var=automated_pr=true here if and only if:
+#   1. RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE is a readable regular file containing a single-line
+#      branch matching renovate/github-actions, renovate/github-actions/*, or renovate/major-*, AND
+#   2. The non-empty working-tree diff (tracked + untracked) modifies ONLY top-level
+#      .github/workflows/*.yml or .github/workflows/*.yaml files.
+# All other branches, missing/empty/multiline data files, git errors, nested subdirectories,
+# governance/policy edits, and mixed diffs fail closed.
+should_run_automated_pr_blast_radius() {
+  local data_file="${RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE:-}"
+  local branch raw_data tracked untracked combined line has_files=0
+  if [[ -z "${data_file}" || ! -f "${data_file}" || -L "${data_file}" || ! -r "${data_file}" ]]; then
+    return 0
+  fi
+  raw_data="$(<"${data_file}")" || return 0
+  if [[ "${raw_data}" == *$'\n'* || "${raw_data}" == *$'\r'* ]]; then
+    return 0
+  fi
+  branch="${raw_data}"
+  case "${branch}" in
+    renovate/github-actions | renovate/github-actions/* | renovate/major-*) ;;
+    *)
+      return 0
+      ;;
+  esac
+  tracked="$(git diff --no-renames --name-only HEAD --)" || return 0
+  untracked="$(git ls-files --others --exclude-standard)" || return 0
+  combined="$(printf '%s\n%s\n' "${tracked}" "${untracked}")"
+  while IFS= read -r line; do
+    [[ -z "${line}" ]] && continue
+    has_files=1
+    case "${line}" in
+      .github/workflows/*/*)
+        return 0
+        ;;
+      .github/workflows/*.yml | .github/workflows/*.yaml) ;;
+      *)
+        return 0
+        ;;
+    esac
+  done <<<"${combined}"
+  if [[ "${has_files}" -eq 1 ]]; then
+    return 1
+  fi
+  return 0
+}
+
 nix develop -c shac test
-nix develop -c shac check --diff-base=HEAD --var=automated_pr=true
+if should_run_automated_pr_blast_radius; then
+  nix develop -c shac check --diff-base=HEAD --var=automated_pr=true
+fi
 nix develop -c shac check --all
