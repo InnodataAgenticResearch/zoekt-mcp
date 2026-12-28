@@ -5,7 +5,9 @@
 #    Go vendorHash in nix/shac.nix if needed.
 # 2. Recomputes docs npmDeps.hash in flake.nix when docs/package-lock.json changes.
 # 3. Refreshes uv.lock when pyproject.toml updates.
-# 4. Validates candidate Nix builds and enforces shac test + diff-scoped automated_pr=true checks.
+# 4. Validates candidate Nix builds and enforces shac test, shac check --all, and fail-closed
+#    automated_pr=true blast-radius checks (exempting pure .github/workflows/*.yml updates only
+#    on human-reviewed renovate/github-actions* and renovate/major-* branches).
 
 set -euo pipefail
 
@@ -102,8 +104,44 @@ if ! git diff --quiet -- pyproject.toml && command -v uv >/dev/null 2>&1; then
 fi
 
 nix build .#zoekt-mcp .#shac-mcp --no-link >/dev/null
+
+# Fail-closed automated-PR blast-radius gate:
+# .github/workflows/automerge-review.yml excludes renovate/github-actions* and renovate/major-* from
+# auto-merge so those PRs require human review, while gating all auto-merged renovate/* branches with
+# --var=automated_pr=true. Skip --var=automated_pr=true here if and only if:
+#   1. The branch is explicitly renovate/github-actions, renovate/github-actions/*, or renovate/major-*, AND
+#   2. The non-empty working-tree diff (tracked + untracked) modifies ONLY .github/workflows/*.yml or *.yaml.
+# All other branches, detached/unknown HEAD states, governance/policy edits, and mixed diffs fail closed.
+should_run_automated_pr_blast_radius() {
+  local branch tracked untracked combined line has_files=0
+  branch="${RENOVATE_BRANCH:-$(git symbolic-ref --short -q HEAD 2>/dev/null || true)}"
+  case "${branch}" in
+    renovate/github-actions | renovate/github-actions/* | renovate/major-*) ;;
+    *)
+      return 0
+      ;;
+  esac
+  tracked="$(git diff --name-only HEAD)"
+  untracked="$(git ls-files --others --exclude-standard)"
+  combined="$(printf '%s\n%s\n' "${tracked}" "${untracked}")"
+  while IFS= read -r line; do
+    [[ -z "${line}" ]] && continue
+    has_files=1
+    case "${line}" in
+      .github/workflows/*.yml | .github/workflows/*.yaml) ;;
+      *)
+        return 0
+        ;;
+    esac
+  done <<<"${combined}"
+  if [[ "${has_files}" -eq 1 ]]; then
+    return 1
+  fi
+  return 0
+}
+
 nix develop -c shac test
-if ! git diff --name-only HEAD | grep -qE '^(\.github/workflows/|checks/|shac\.star$|shac\.textproto$|AGENTS\.md$|STANDARDS\.md$|OSS_STANDARDS\.md$|SECURITY\.md$|LICENSE$|\.github/CODEOWNERS$|renovate\.json$|\.trivyignore\.yaml$)'; then
+if should_run_automated_pr_blast_radius; then
   nix develop -c shac check --diff-base=HEAD --var=automated_pr=true
 fi
 nix develop -c shac check --all

@@ -384,6 +384,7 @@ def test_renovate_docs_lockfile_and_ci_security_invariants() -> None:
     assert 'nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' in flake_nix
 
     renovate_cfg = json.loads((live_root / "renovate.json").read_text(encoding="utf-8"))
+    assert renovate_cfg["forkProcessing"] == "enabled"
     assert renovate_cfg["schedule"] == ["before 5am on monday"]
     assert renovate_cfg["prHourlyLimit"] == 2
     assert renovate_cfg["minimumReleaseAge"] == "2 days"
@@ -445,3 +446,130 @@ def test_renovate_docs_lockfile_and_ci_security_invariants() -> None:
         elif pkg_key.endswith("node_modules/uuid"):
             ver_tuple = tuple(int(part) for part in pkg_meta["version"].split(".")[:3])
             assert ver_tuple >= (11, 1, 1), (pkg_key, pkg_meta["version"])
+
+
+def test_renovate_post_upgrade_blast_radius_branch_and_path_gating(tmp_path: Path) -> None:
+    import os
+    import subprocess
+
+    live_root = Path(__file__).resolve().parents[1]
+    script_path = live_root / "scripts" / "renovate_post_upgrade.sh"
+
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir(parents=True)
+    fake_nix = fake_bin / "nix"
+    fake_nix.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'printf "%s\\n" "$*" >> "${FAKE_NIX_LOG}"\n'
+        'if [[ "$*" == *"--var=automated_pr=true"* && "${FAIL_ON_AUTOMATED_PR:-0}" == "1" ]]; then\n'
+        "  echo 'automated_pr_blast_radius: protected file modified' >&2\n"
+        "  exit 1\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_nix.chmod(0o755)
+
+    def _init_repo(name: str, branch: str | None) -> Path:
+        repo = tmp_path / name
+        (repo / ".github" / "workflows").mkdir(parents=True)
+        (repo / "checks").mkdir(parents=True)
+        (repo / "nix").mkdir(parents=True)
+        (repo / "docs").mkdir(parents=True)
+        (repo / "flake.nix").write_text("{}\n", encoding="utf-8")
+        (repo / "nix" / "shac.nix").write_text("{}\n", encoding="utf-8")
+        (repo / "docs" / "package.json").write_text("{}\n", encoding="utf-8")
+        (repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+        (repo / "checks" / "policy.star").write_text("# policy\n", encoding="utf-8")
+        (repo / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+        (repo / "pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
+        for cmd in (
+            ["git", "init", "-q", "-b", "main"],
+            ["git", "config", "user.email", "test@example.com"],
+            ["git", "config", "user.name", "Test"],
+            ["git", "add", "."],
+            ["git", "commit", "-q", "-m", "init"],
+        ):
+            subprocess.run(cmd, cwd=repo, check=True)
+        if branch is None:
+            subprocess.run(["git", "checkout", "-q", "--detach", "HEAD"], cwd=repo, check=True)
+        else:
+            subprocess.run(["git", "checkout", "-q", "-b", branch], cwd=repo, check=True)
+        return repo
+
+    def _run_script(
+        repo: Path,
+        *,
+        fail_on_auto: bool,
+    ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+        log_file = repo / ".fake-nix.log"
+        if log_file.exists():
+            log_file.unlink()
+        env = dict(os.environ)
+        env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
+        env["FAKE_NIX_LOG"] = str(log_file)
+        env["FAIL_ON_AUTOMATED_PR"] = "1" if fail_on_auto else "0"
+        env.pop("RENOVATE_BRANCH", None)
+        proc = subprocess.run(
+            ["bash", str(script_path)],
+            cwd=repo,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        calls = log_file.read_text(encoding="utf-8").splitlines() if log_file.exists() else []
+        if log_file.exists():
+            log_file.unlink()
+        return proc, calls
+
+    # 1. Human-reviewed renovate/github-actions editing only .github/workflows/*.yml skips automated_pr=true
+    r_gha = _init_repo("gha-wf", "renovate/github-actions")
+    (r_gha / ".github" / "workflows" / "ci.yml").write_text("name: CI v2\n", encoding="utf-8")
+    p1, c1 = _run_script(r_gha, fail_on_auto=True)
+    assert p1.returncode == 0, p1.stderr
+    assert "develop -c shac test" in c1
+    assert "develop -c shac check --all" in c1
+    assert not any("--var=automated_pr=true" in c for c in c1)
+
+    # 2. Human-reviewed renovate/major-* with large (>128 KB) workflow diff has zero SIGPIPE inversion
+    r_maj = _init_repo("major-wf", "renovate/major-major-dependencies")
+    for idx in range(2500):
+        wf = r_maj / ".github" / "workflows" / f"extra_workflow_padding_name_{idx:04d}.yaml"
+        wf.write_text("name: Extra\n", encoding="utf-8")
+    p2, c2 = _run_script(r_maj, fail_on_auto=True)
+    assert p2.returncode == 0, p2.stderr
+    assert not any("--var=automated_pr=true" in c for c in c2)
+
+    # 3. Auto-merged renovate/lockstep-toolchain-and-deps editing .github/workflows/ci.yml FAILS CLOSED
+    r_lock = _init_repo("lockstep-wf", "renovate/lockstep-toolchain-and-deps")
+    (r_lock / ".github" / "workflows" / "ci.yml").write_text("name: Tampered\n", encoding="utf-8")
+    p3, c3 = _run_script(r_lock, fail_on_auto=True)
+    assert p3.returncode != 0
+    assert any("--var=automated_pr=true" in c for c in c3)
+
+    # 4. Detached HEAD editing .github/workflows/ci.yml FAILS CLOSED
+    r_det = _init_repo("detached-wf", None)
+    (r_det / ".github" / "workflows" / "ci.yml").write_text("name: Tampered\n", encoding="utf-8")
+    p4, c4 = _run_script(r_det, fail_on_auto=True)
+    assert p4.returncode != 0
+    assert any("--var=automated_pr=true" in c for c in c4)
+
+    # 5. renovate/github-actions editing governance/policy, untracked policy, mixed diff, or empty diff
+    for label, touched in (
+        ("gha-policy", ["checks/policy.star"]),
+        ("gha-agents", ["AGENTS.md"]),
+        ("gha-untracked-policy", ["checks/untracked.star"]),
+        ("gha-mixed", [".github/workflows/ci.yml", "pyproject.toml"]),
+        ("gha-empty", []),
+    ):
+        r_bad = _init_repo(label, "renovate/github-actions")
+        for rel in touched:
+            (r_bad / rel).write_text("# modified\n", encoding="utf-8")
+        p_bad, c_bad = _run_script(r_bad, fail_on_auto=bool(touched))
+        assert any("--var=automated_pr=true" in c for c in c_bad), label
+        if touched:
+            assert p_bad.returncode != 0, label
+        else:
+            assert p_bad.returncode == 0, label
