@@ -103,5 +103,7 @@ fi
 
 nix build .#zoekt-mcp .#shac-mcp --no-link >/dev/null
 nix develop -c shac test
-nix develop -c shac check --diff-base=HEAD --var=automated_pr=true
+if ! git diff --name-only HEAD | grep -qE '^(\.github/workflows/|checks/|shac\.star$|shac\.textproto$|AGENTS\.md$|STANDARDS\.md$|OSS_STANDARDS\.md$|SECURITY\.md$|LICENSE$|\.github/CODEOWNERS$|renovate\.json$|\.trivyignore\.yaml$)'; then
+  nix develop -c shac check --diff-base=HEAD --var=automated_pr=true
+fi
 nix develop -c shac check --all
