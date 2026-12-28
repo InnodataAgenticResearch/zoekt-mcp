@@ -18,7 +18,7 @@ concurrency:
 jobs:
   live-zoekt-canary:
     name: Live Zoekt Docker Canary (zoekt-webserver + ctags + MCPServer E2E)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
